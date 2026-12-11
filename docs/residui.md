@@ -21,29 +21,29 @@ la pagina: non vengono inviati a nessun server. Per ritrovarli altrove,
    dura ciascuna ora (di partenza 55): se nella tua scuola la 1ª dura 60 e l'ultima
    50, cambiale lì. L'ultima colonna mostra il residuo di ogni ora. Con *+ un'ora*
    si aggiungono le ore del pomeriggio.
-2. **Anno scolastico**: come contare l'anno.
-   - *Un numero di settimane* (di partenza 33): residuo settimanale × settimane.
-   - *Il calendario vero*: primo e ultimo giorno di lezione, più vacanze e chiusure,
-     una per riga, per esempio
+2. **Impostazioni e backup → Anno scolastico**: i dati dell'anno, che cambiano ogni
+   anno e si prendono dal calendario scolastico della regione e dalle delibere del
+   Consiglio d'istituto. Ci sono tre modi di contare:
+   - *Giorni di scuola dell'anno* (di partenza): i giorni di lezione previsti, poi i
+     giorni di sospensione voce per voce (santo patrono, ponti, elezioni…: le voci si
+     rinominano, si tolgono, se ne aggiungono). La pagina fa
+     *previsti − sospensioni = giorni effettivi* e li divide per i giorni di lezione
+     della settimana: 169 giorni con la settimana corta sono 33,8 settimane.
+   - *Un numero di settimane*, se la scuola ha deliberato un numero fisso (es. 33).
+   - *Calendario giorno per giorno*: primo e ultimo giorno di lezione, più le vacanze
+     una per riga (`23/12 - 6/1 vacanze di Natale`, `7/12 santo patrono`). Le feste
+     nazionali, Pasquetta compresa, si tolgono da sole, e si contano i lunedì,
+     martedì, … veri.
 
-     ```
-     23/12 - 6/1 vacanze di Natale
-     7/12 santo patrono
-     dal 15/2 al 16/2 Carnevale
-     ```
-
-     L'anno si può omettere (da settembre a dicembre è quello di inizio). Le feste
-     nazionali, Pasquetta compresa, si tolgono da sole. La pagina conta quanti
-     lunedì, martedì, … di lezione ci sono davvero e moltiplica ciascuno per il
-     residuo di quel giorno.
-
-   Sotto c'è *Il conto, passo per passo*: ogni giorno, il suo residuo, quante volte
-   si ripete e il totale.
-3. **Recuperi fatti**: ogni volta che recuperi (una supplenza, un'uscita
+   A settembre, *Inizia un nuovo anno scolastico*: l'orario resta, recuperi e giorni
+   dell'anno si azzerano (prima conviene esportare un backup).
+3. **Il conto**: ogni passaggio, dai giorni effettivi alle settimane, fino alla
+   tabella con il residuo di ogni giorno, quante volte si ripete e il totale.
+4. **Recuperi fatti**: ogni volta che recuperi (una supplenza, un'uscita
    didattica…) registri data e minuti (`55`, `1h`, `1:30`). Il saldo in alto scende,
    e il registro mostra quanto restava dopo ogni recupero. Non scrivere nomi di
    alunni nella descrizione.
-4. **Stampa il prospetto**: un foglio con orario, calcolo, recuperi e spazio per la
+5. **Stampa il prospetto**: un foglio con orario, calcolo, recuperi e spazio per la
    firma, da consegnare in segreteria se la scuola lo chiede. Il nome che compare si
    imposta in *Impostazioni e backup*.
 

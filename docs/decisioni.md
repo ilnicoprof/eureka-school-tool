@@ -213,10 +213,22 @@ anche quell'ora dura 55 minuti. Il residuo di un'ora è *durata piena − durata
 con la durata piena impostabile (di partenza 60). Un'ora più lunga (65 minuti) dà
 minuti a credito che si sottraggono: alcune scuole alternano ore corte e lunghe.
 
+## Residui: i giorni dell'anno si inseriscono ogni anno
+
+Quanti giorni di lezione ci sono davvero lo decidono, anno per anno, il calendario
+regionale e il Consiglio d'istituto (patrono, ponti, chiusure). Per questo il modo di
+partenza chiede proprio quei numeri, nelle impostazioni: giorni previsti e giorni di
+sospensione, voce per voce. I giorni effettivi divisi per i giorni di lezione della
+settimana danno le settimane "equivalenti" (anche con la virgola), e ogni giorno
+della settimana conta quelle volte; il totale si arrotonda al minuto solo alla fine.
+È un'approssimazione: non sa su quale giorno della settimana cade una sospensione.
+Chi vuole la precisione al giorno usa il calendario (sotto). *Inizia un nuovo
+anno* tiene l'orario e azzera recuperi e giorni.
+
 ## Residui: settimane fisse o calendario vero
 
-Molte scuole deliberano il conto come *residuo settimanale × numero di settimane*
-(spesso 33): è il modo di partenza. In alternativa la pagina conta quante volte
+Altre scuole deliberano il conto come *residuo settimanale × numero di settimane*
+(spesso 33): resta come seconda possibilità. Come terza la pagina conta quante volte
 cade davvero ogni giorno della settimana tra il primo e l'ultimo giorno di lezione,
 tolte le feste nazionali (Pasquetta calcolata) e le sospensioni scritte dal
 docente: con un orario sbilanciato (tante ore il lunedì) i due conti possono

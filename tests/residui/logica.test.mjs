@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  datiVuoti, datiEsempio, normalizzaDati, cambiaOreGiorno, settimana, calcola,
+  datiVuoti, datiEsempio, giorniEffettivi, nuovoAnno, annoScolasticoDi, normalizzaDati, cambiaOreGiorno, settimana, calcola,
   residuoOra, leggiMinuti, formattaMinuti, inUnita, durataTipica, pasqua, festeNazionali,
   leggiData, leggiSospensioni, giorniDiLezione, registraRecupero, eliminaRecupero, registroRecuperi,
 } from "../../web/residui/logica.js";
@@ -37,8 +37,45 @@ test("durate diverse: le ore lunghe compensano quelle corte", () => {
   assert.equal(settimana(dati).minuti, 10 + 5 - 5);
 });
 
+test("giorni di scuola: previsti meno sospensioni, in settimane equivalenti", () => {
+  const dati = datiEsempio();
+  const g = giorniEffettivi(dati.impostazioni);
+  assert.deepEqual(g, { previsti: 172, tolti: 3, effettivi: 169, settimane: 169 / 5, valido: true });
+  const c = calcola(dati);
+  assert.equal(c.totale, Math.round(90 * 169 / 5), "90 min × 33,8 settimane");
+  assert.equal(formattaMinuti(c.totale), "50 h 42 min");
+  dati.impostazioni.giorni.push("sab");
+  assert.equal(giorniEffettivi(dati.impostazioni).settimane, 169 / 6, "la settimana lunga ha 6 giorni");
+});
+
+test("giorni di scuola mancanti: il conto non è valido", () => {
+  const dati = datiVuoti();
+  assert.equal(dati.impostazioni.periodo, "giorni");
+  assert.equal(calcola(dati).valido, false);
+  dati.impostazioni.giorniLezione = 2;
+  dati.impostazioni.voci[0].giorni = 5;
+  assert.equal(giorniEffettivi(dati.impostazioni).effettivi, 0, "mai sotto zero");
+});
+
+test("nuovo anno: orario tenuto, recuperi e giorni azzerati", () => {
+  const dati = datiEsempio();
+  dati.impostazioni.anno = "2026/27";
+  registraRecupero(dati, { data: "2026-10-20", minuti: 55 });
+  nuovoAnno(dati);
+  assert.equal(dati.impostazioni.anno, "2027/28");
+  assert.equal(dati.impostazioni.giorniLezione, 0);
+  assert.ok(dati.impostazioni.voci.every((v) => v.giorni === 0));
+  assert.equal(dati.impostazioni.voci[0].voce, "Santo patrono");
+  assert.equal(dati.recuperi.length, 0);
+  assert.equal(settimana(dati).ore, 18);
+  assert.equal(annoScolasticoDi("2027-03-10"), "2026/27");
+  assert.equal(annoScolasticoDi("2027-09-01"), "2027/28");
+});
+
 test("anno a settimane: minuti di una settimana per il numero di settimane", () => {
-  const c = calcola(datiEsempio());
+  const dati = datiEsempio();
+  dati.impostazioni.periodo = "settimane";
+  const c = calcola(dati);
   assert.equal(c.totale, 90 * 33);
   assert.equal(formattaMinuti(c.totale), "49 h 30 min");
   assert.equal(c.saldo, c.totale);
@@ -126,6 +163,7 @@ test("in ore della durata tipica", () => {
 
 test("recuperi: saldo e registro con quanto resta", () => {
   const dati = datiEsempio();
+  dati.impostazioni.periodo = "settimane";
   registraRecupero(dati, { data: "2026-11-05", minuti: 90, causale: "uscita didattica" });
   const n = registraRecupero(dati, { data: "2026-10-20", minuti: 55, causale: "supplenza" });
   const c = calcola(dati);
@@ -161,7 +199,8 @@ test("normalizzazione di un backup", () => {
   assert.deepEqual(strani.impostazioni.giorni, ["lun", "mar", "mer", "gio", "ven"]);
   assert.equal(strani.impostazioni.oreGiorno, 10);
   assert.equal(strani.impostazioni.durate[0], 55);
-  assert.equal(strani.impostazioni.periodo, "settimane");
+  assert.equal(strani.impostazioni.periodo, "giorni");
+  assert.equal(strani.impostazioni.voci.length, 3, "senza voci tornano quelle predefinite");
   assert.equal(strani.recuperi.length, 0);
   assert.throws(() => normalizzaDati({ altro: 1 }));
 });

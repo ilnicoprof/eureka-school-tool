@@ -15,7 +15,10 @@
 //       oreGiorno: 6,
 //       riferimento: 60,               // quanto dura un'ora "piena" di servizio
 //       durate: [55, 55, ...],         // quanto dura davvero la 1ª, 2ª, ... ora
-//       periodo: "settimane" | "calendario",
+//       anno: "2026/27",
+//       periodo: "giorni" | "settimane" | "calendario",
+//       giorniLezione: 206,            // previsti dal calendario scolastico
+//       voci: [{ voce: "Santo patrono", giorni: 1 }, ...],  // giorni tolti
 //       settimane: 33,
 //       inizio: "2026-09-14", fine: "2027-06-08",
 //       sospensioni: "23/12 - 6/1 vacanze di Natale\n...",
@@ -43,16 +46,37 @@ export const NOMI_GIORNI = {
 
 export const MAX_ORE = 10;
 
+// Voci di sospensione proposte la prima volta: si cambiano, tolgono, aggiungono.
+export const VOCI_PREDEFINITE = [
+  "Santo patrono",
+  "Ponti e chiusure deliberati dal Consiglio d'istituto",
+  "Altre sospensioni (elezioni, eventi…)",
+];
+
+// "2026/27": da agosto in poi l'anno che comincia, prima quello in corso.
+export function annoScolasticoDi(data) {
+  const a = Number(data.slice(0, 4)), m = Number(data.slice(5, 7));
+  const inizio = m >= 8 ? a : a - 1;
+  return `${inizio}/${String(inizio + 1).slice(2)}`;
+}
+
 export function impostazioniPredefinite() {
   return {
     giorni: ["lun", "mar", "mer", "gio", "ven"],
     oreGiorno: 6,
     riferimento: 60,
     durate: Array(6).fill(55),
-    // "settimane": minuti di una settimana × numero di settimane (più semplice,
-    // è il conto che fanno molte delibere). "calendario": si contano i giorni di
-    // lezione veri, tra inizio e fine, tolte feste e vacanze.
-    periodo: "settimane",
+    // I dati dell'anno cambiano ogni anno: si decidono con il calendario
+    // scolastico regionale e le delibere del Consiglio d'istituto.
+    anno: annoScolasticoDi(oggi()),
+    // Come si conta l'anno:
+    // "giorni": giorni di lezione previsti meno quelli di sospensione, divisi per
+    //   i giorni di lezione della settimana (settimane "equivalenti");
+    // "settimane": minuti di una settimana × un numero fisso di settimane;
+    // "calendario": i giorni veri tra inizio e fine, tolte feste e vacanze.
+    periodo: "giorni",
+    giorniLezione: 0,
+    voci: VOCI_PREDEFINITE.map((voce) => ({ voce, giorni: 0 })),
     settimane: 33,
     inizio: "",
     fine: "",
@@ -252,25 +276,42 @@ export function giorniDiLezione(impostazioni) {
 // ---------------------------------------------------------------------------
 // L'anno
 
+// Giorni di lezione effettivi dai totali dell'anno:
+//   { previsti, tolti, effettivi, settimane, valido }
+// "settimane" sono le settimane equivalenti: giorni effettivi diviso i giorni di
+// lezione della settimana (203 giorni con la settimana corta = 40,6 settimane).
+export function giorniEffettivi(impostazioni) {
+  const previsti = Math.max(0, Math.round(Number(impostazioni.giorniLezione) || 0));
+  const tolti = impostazioni.voci.reduce((s, v) => s + Math.max(0, Number(v.giorni) || 0), 0);
+  const effettivi = Math.max(0, previsti - tolti);
+  return {
+    previsti, tolti, effettivi,
+    settimane: effettivi / impostazioni.giorni.length,
+    valido: effettivi > 0,
+  };
+}
+
 // Il conto completo, con ogni passaggio per poterlo spiegare.
 //   {
 //     settimana: (vedi settimana()),
 //     righe: [{ giorno, ore, minutiGiorno, volte, minuti }],
-//     totale, recuperati, saldo, valido, calendario
+//     totale, recuperati, saldo, valido, calendario, giorni
 //   }
-// "volte" è quante volte quel giorno si ripete nell'anno: il numero di
-// settimane, oppure i lunedì (martedì, ...) di lezione effettivi.
+// "volte" è quante volte quel giorno si ripete nell'anno: le settimane
+// (anche con la virgola, se equivalenti), oppure i lunedì (martedì, ...) di
+// lezione effettivi. Il totale si arrotonda al minuto solo alla fine.
 export function calcola(dati) {
   const imp = dati.impostazioni;
   const sett = settimana(dati);
   const calendario = imp.periodo === "calendario" ? giorniDiLezione(imp) : null;
-  const settimane = Math.max(0, Number(imp.settimane) || 0);
+  const giorni = imp.periodo === "giorni" ? giorniEffettivi(imp) : null;
+  const settimane = giorni ? giorni.settimane : Math.max(0, Number(imp.settimane) || 0);
   const righe = imp.giorni.map((g) => {
     const { ore, minuti } = sett.giorni[g];
     const volte = calendario ? (calendario.conteggio[g] ?? 0) : settimane;
     return { giorno: g, ore, minutiGiorno: minuti, volte, minuti: minuti * volte };
   });
-  const totale = righe.reduce((s, r) => s + r.minuti, 0);
+  const totale = Math.round(righe.reduce((s, r) => s + r.minuti, 0));
   const recuperati = dati.recuperi.reduce((s, r) => s + r.minuti, 0);
   return {
     settimana: sett,
@@ -278,8 +319,9 @@ export function calcola(dati) {
     totale,
     recuperati,
     saldo: totale - recuperati,
-    valido: calendario ? calendario.valido : settimane > 0,
+    valido: calendario ? calendario.valido : giorni ? giorni.valido : settimane > 0,
     calendario,
+    giorni,
   };
 }
 
@@ -311,6 +353,21 @@ export function registraRecupero(dati, { data, minuti, causale }) {
   const n = dati.recuperi.reduce((max, r) => Math.max(max, r.n), 0) + 1;
   dati.recuperi.push({ n, data, minuti: m, causale: String(causale ?? "").trim() });
   return n;
+}
+
+// Nuovo anno scolastico: l'orario resta (si corregge a mano se cambia), i
+// recuperi e i dati dell'anno si azzerano. Le voci di sospensione restano con
+// 0 giorni, perché di solito si ripetono.
+export function nuovoAnno(dati, data = oggi()) {
+  const imp = dati.impostazioni;
+  const [a] = imp.anno.match(/^\d{4}/) ?? [];
+  imp.anno = a ? `${Number(a) + 1}/${String(Number(a) + 2).slice(2)}` : annoScolasticoDi(data);
+  imp.giorniLezione = 0;
+  imp.voci = imp.voci.map((v) => ({ voce: v.voce, giorni: 0 }));
+  imp.inizio = "";
+  imp.fine = "";
+  imp.sospensioni = "";
+  dati.recuperi = [];
 }
 
 export function eliminaRecupero(dati, n) {
@@ -358,8 +415,16 @@ export function normalizzaDati(grezzi) {
     const d = Math.round(Number(durate[i]));
     return d > 0 && d <= 240 ? d : 55;
   });
-  imp.periodo = g.periodo === "calendario" ? "calendario" : "settimane";
-  imp.settimane = Math.max(0, Math.min(60, Number(g.settimane) || 0));
+  imp.anno = /^\d{4}\/\d{2}$/.test(g.anno ?? "") ? g.anno : base.anno;
+  imp.periodo = ["giorni", "settimane", "calendario"].includes(g.periodo) ? g.periodo : base.periodo;
+  imp.giorniLezione = Math.max(0, Math.min(366, Math.round(Number(g.giorniLezione)) || 0));
+  imp.voci = Array.isArray(g.voci)
+    ? g.voci.filter((v) => v && typeof v === "object").slice(0, 30).map((v) => ({
+      voce: String(v.voce ?? "").slice(0, 80),
+      giorni: Math.max(0, Math.min(366, Math.round(Number(v.giorni)) || 0)),
+    }))
+    : base.voci;
+  imp.settimane = g.settimane === undefined ? base.settimane : Math.max(0, Math.min(60, Number(g.settimane) || 0));
   imp.inizio = /^\d{4}-\d{2}-\d{2}$/.test(g.inizio ?? "") ? g.inizio : "";
   imp.fine = /^\d{4}-\d{2}-\d{2}$/.test(g.fine ?? "") ? g.fine : "";
   imp.sospensioni = String(g.sospensioni ?? "");
@@ -386,9 +451,13 @@ export function normalizzaDati(grezzi) {
   };
 }
 
-// Un orario di esempio da 18 ore, con ore da 55 minuti.
+// Un orario di esempio da 18 ore, con ore da 55 minuti, e un anno con 172
+// giorni di lezione previsti (settimana corta) e 3 di sospensione.
 export function datiEsempio() {
   const dati = datiVuoti();
+  dati.impostazioni.giorniLezione = 172;
+  dati.impostazioni.voci[0].giorni = 1;
+  dati.impostazioni.voci[1].giorni = 2;
   dati.orario.lun = ["1A", "1A", "2B", "", "3C", "3C"];
   dati.orario.mar = ["", "2B", "2B", "1A", "1A", ""];
   dati.orario.mer = ["3C", "3C", "", "D", "", ""];

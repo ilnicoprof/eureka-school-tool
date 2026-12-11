@@ -57,3 +57,13 @@ input.durata { width: 4rem; text-align: center; padding: 5px 2px; font-weight: 7
   .orario th, .orario td { padding: .15rem; }
   .formula { font-size: 1.2rem; }
 }
+
+/* Dati dell'anno nelle impostazioni */
+table.voci { width: auto; max-width: 100%; }
+.voci td { padding: .25rem .3rem; }
+.voci input[type="text"] { width: 26rem; max-width: 60vw; }
+.voci input[type="number"] { width: 5rem; text-align: center; font-weight: 700; }
+.voci tfoot th { text-align: right; font-family: var(--f-titoli); font-weight: 800; color: var(--inchiostro); }
+.passi { padding-left: 1.4rem; margin: .2rem 0 1rem; }
+.passi li { margin: .3rem 0; }
+.passi li::marker { font-family: var(--f-titoli); font-weight: 800; }
