@@ -56,6 +56,32 @@ In alto ci sono sempre quattro numeri: residuo a settimana, nell'anno, già
 recuperato, da recuperare (anche espresso in ore da 55 minuti, cioè quante
 supplenze servono).
 
+## Tutta la scuola
+
+Per chi coordina (vicepresidenza, ufficio personale): la scheda **Tutta la scuola**
+calcola i residui di tutti i docenti in una volta.
+
+1. Si prepara l'orario con **lo stesso modello delle Sostituzioni**: una riga per
+   docente, una colonna per ogni ora (`Docente · Lun 1 · … · Lun 7 (mensa) · Lun 8 ·
+   Lun 9 · Mar 1 · … · Ven 9`). Un orario già preparato per le Sostituzioni va bene
+   così, anche con le colonne degli intervalli, che non cambiano i residui.
+   *Scarica il modello* dà un file CSV già intestato da aprire in Excel.
+2. Si copia la tabella da Excel e la si incolla nella casella, oppure si carica il
+   file CSV (i file .xlsx vanno prima salvati come CSV). Sotto compare quanti docenti
+   sono stati trovati; *Carica l'orario* li sostituisce a quelli di prima.
+3. La tabella mostra per ogni docente ore e residuo a settimana, il totale dell'anno
+   e quante ore da 55 minuti sono. Valgono le impostazioni della pagina: durata delle
+   ore, mensa, giorni dell'anno.
+
+Da lì si può stampare, scaricare la tabella in CSV, oppure **Scarica per
+Sostituzioni**: un file con le ore da recuperare nell'anno di ciascuno, da importare
+nella pagina delle sostituzioni (*Docenti e orario → Importa da Excel o da file →
+Ore da recuperare*). Con *usa come mio orario* si copia l'orario di un docente nella
+scheda Il mio orario.
+
+I nomi e gli orari dei colleghi restano nel browser e nel file di backup, che
+quindi non va pubblicato. Nei nomi bastano le iniziali.
+
 ## Pubblicare la pagina
 
 Come per le sostituzioni (vedi [sostituzioni.md](sostituzioni.md#pubblicare-la-pagina)):
@@ -70,4 +96,4 @@ e poi `http://localhost:8000/residui/`.
 ## In arrivo
 
 - Orari diversi per giorno (per esempio un sabato con ore più corte).
-- Passaggio del saldo alla pagina delle sostituzioni, per chi le organizza.
+- Lettura diretta dei file .xlsx.

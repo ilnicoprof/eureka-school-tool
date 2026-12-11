@@ -241,3 +241,13 @@ periodo, nella forma che si usa di solito (`23/12 - 6/1 vacanze di Natale`).
 Con la seconda pagina web lo stile di base (colori, caratteri, bottoni, bigliettini,
 tabelle, stampa) è passato in `web/comune/eureka.css`; ogni pagina aggiunge il suo
 `stile.css`. Le schermate delle sostituzioni sono rimaste identiche al pixel.
+
+## Residui di tutta la scuola con il modello delle sostituzioni
+
+Chi coordina deve poter calcolare i residui di tutti i docenti senza inserirli uno
+per uno. Si usa lo stesso modello d'orario delle sostituzioni, così un unico file
+Excel serve a entrambe le pagine; per questo la lettura degli orari è passata in
+`web/comune/orario.js` (Sostituzioni la riesporta, nulla cambia per lei). Il
+risultato si può scaricare nel formato che le sostituzioni importano come ore da
+recuperare. I residui dei colleghi sono calcolati senza recuperi: il registro dei
+recuperi resta personale.

@@ -6,12 +6,15 @@ import {
   datiVuoti, datiEsempio, nomeOra, normalizzaDati, orarioVuoto, cambiaOreGiorno,
   leggiMinuti, formattaMinuti, residuoOra, settimana, calcola, inUnita, durataTipica,
   registraRecupero, eliminaRecupero, registroRecuperi, giorniEffettivi, nuovoAnno, oggi,
+  leggiOrarioScuola, applicaScuola, residuiScuola, modelloScuola, tabellaPerSostituzioni, usaComeMio,
 } from "./logica.js";
 
 const CHIAVE = "eureka-residui";
 
 let dati = carica();
 let schedaAttiva = "orario";
+// Tutta la scuola: testo incollato o letto da file, non ancora caricato.
+let testoScuola = "";
 
 // ---------------------------------------------------------------------------
 // Salvataggio
@@ -116,6 +119,7 @@ function disegnaRiepilogo() {
           accanto a ogni ora. Il residuo compare subito qui in alto.</p>
         <div class="azioni">
           <button type="button" data-azione="esempio">Prova con un orario di esempio</button>
+          <button type="button" class="secondario" data-azione="scheda" data-scheda="scuola">Carica l'orario di tutta la scuola</button>
           <button type="button" class="secondario" data-azione="scheda" data-scheda="impostazioni">Riprendi un backup</button>
         </div>
       </div>`;
@@ -519,14 +523,115 @@ function stampa() {
   window.print();
 }
 
+// Righe di celle → CSV con il punto e virgola, che Excel in italiano apre bene.
+function inCsv(righe) {
+  return "\uFEFF" + righe.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+}
+
 function csv() {
   const c = calcola(dati);
   const righe = [["Data", "Voce", "Minuti recuperati", "Minuti che restano"]];
   for (const r of [...registroRecuperi(dati, c.totale)].reverse()) {
     righe.push([dataBreve(r.data), r.causale || "recupero", r.minuti, r.resta]);
   }
-  const testo = righe.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\r\n");
-  scarica(`residui-recuperi-${oggi()}.csv`, "﻿" + testo, "text/csv");
+  scarica(`residui-recuperi-${oggi()}.csv`, inCsv(righe), "text/csv");
+}
+
+// ---------------------------------------------------------------------------
+// Tutta la scuola
+
+function disegnaScuola() {
+  const i = imp();
+  const s = dati.scuola;
+  const r = residuiScuola(dati);
+  const elenco = !s.docenti.length ? "" : `
+    <div class="pannello">
+      <h2>Residui di tutti i docenti</h2>
+      <p class="nota">Anno ${esc(i.anno)} · ${r.valido ? esc(comeSiConta(calcola(dati))) : "mancano i giorni dell'anno"} ·
+        durate delle ore e mensa come nella scheda Il mio orario. Orario caricato il ${esc(dataBreve(s.data || oggi()))}.</p>
+      ${r.valido ? "" : `<p class="avviso">Per il conto dell'anno servono i giorni di lezione del ${esc(i.anno)}:
+        <button type="button" class="link" data-azione="scheda" data-scheda="impostazioni">inseriscili nelle impostazioni</button>.</p>`}
+      <div class="tabella-scorre">
+        <table class="scuola">
+          <thead><tr><th scope="col">Docente</th><th scope="col">Ore a settimana</th><th scope="col">Residuo a settimana</th>
+            <th scope="col">Nell'anno</th><th scope="col">In ore da ${durataTipica(i)} min</th>
+            <th scope="col"><span class="nascosto">Azioni</span></th></tr></thead>
+          <tbody>${r.righe.map((x) => `
+            <tr><td class="nome">${esc(x.nome)}</td><td>${x.ore}</td><td>${esc(formattaMinuti(x.settimana))}</td>
+              <td><b>${r.valido ? esc(formattaMinuti(x.totale)) : "?"}</b></td>
+              <td>${r.valido && x.totale > 0 ? esc(inOreDi(x.totale).replace(/ da \d+ min/, "")) : ""}</td>
+              <td><button type="button" class="link" data-azione="usa-come-mio" data-i="${x.i}">usa come mio orario</button></td></tr>`).join("")}
+          </tbody>
+          <tfoot><tr><th scope="row">${r.righe.length} docenti</th><td>${r.righe.reduce((a, x) => a + x.ore, 0)}</td>
+            <td>${esc(formattaMinuti(r.righe.reduce((a, x) => a + x.settimana, 0)))}</td>
+            <td><b>${r.valido ? esc(formattaMinuti(r.totale)) : "?"}</b></td><td colspan="2"></td></tr></tfoot>
+        </table>
+      </div>
+      <div class="azioni">
+        <button type="button" data-azione="stampa-scuola">Stampa</button>
+        <button type="button" class="secondario" data-azione="csv-scuola">Scarica la tabella (CSV)</button>
+        <button type="button" class="secondario" data-azione="csv-sostituzioni" ${r.valido ? "" : "disabled"}>Scarica per Sostituzioni</button>
+        <button type="button" class="pericolo" data-azione="svuota-scuola">Togli l'elenco</button>
+      </div>
+      <p class="nota"><i>Scarica per Sostituzioni</i> prepara il file con le ore da recuperare nell'anno di ogni
+        docente: in Sostituzioni si importa da <i>Docenti e orario → Importa da Excel o da file → Ore da recuperare</i>.</p>
+    </div>`;
+
+  $("#scuola").innerHTML = `
+    <div class="pannello">
+      <h2>L'orario di tutta la scuola</h2>
+      <p class="nota">Lo stesso modello delle Sostituzioni: una riga per docente e una colonna per ogni ora,
+        <b>Docente · Lun 1 · … · Lun 7 (mensa) · Lun 8 · Lun 9 · Mar 1 · … · Ven 9</b>. Copia la tabella da Excel
+        (o da un foglio Google) e incollala qui, oppure carica il file CSV. Le colonne degli intervalli
+        possono restare: non cambiano i residui. Se hai già un orario preparato per le Sostituzioni, va bene così.</p>
+      <div class="azioni">
+        <button type="button" class="secondario" data-azione="modello-scuola">Scarica il modello</button>
+        <label class="bottone secondario">Carica un file CSV
+          <input type="file" accept=".csv,.txt,text/csv,text/plain" data-cambia="file-scuola" hidden></label>
+      </div>
+      <label class="campo" for="testo-scuola">Oppure incolla qui la tabella</label>
+      <textarea id="testo-scuola" rows="7" data-testo-scuola
+        placeholder="Docente&#9;Lun 1&#9;Lun 2&#9;…&#10;M. R.&#9;2B&#9;2B&#9;…">${esc(testoScuola)}</textarea>
+      <div id="anteprima-scuola"></div>
+      <p class="nota">Nomi e orari dei colleghi restano solo in questo browser e nel tuo file di backup:
+        non pubblicarlo. Nei nomi bastano le iniziali.</p>
+    </div>
+    ${elenco}`;
+  aggiornaAnteprimaScuola();
+}
+
+// Aggiorna solo l'anteprima, così chi incolla non perde il punto in cui si trova.
+function aggiornaAnteprimaScuola() {
+  const el = $("#anteprima-scuola");
+  if (!el) return;
+  if (!testoScuola.trim()) { el.innerHTML = ""; return; }
+  const letti = leggiOrarioScuola(testoScuola, imp());
+  const n = letti.docenti.length;
+  const sostituisce = dati.scuola.docenti.length ? ` al posto dei ${dati.scuola.docenti.length} caricati prima` : "";
+  el.innerHTML = `
+    ${letti.avvisi.map((a) => `<p class="avviso">${esc(a)}</p>`).join("")}
+    ${n ? `<p class="nota-mano">Trovo ${n} ${n === 1 ? "docente" : "docenti"}:
+        ${esc(letti.docenti.slice(0, 8).map((d) => d.nome).join(", "))}${n > 8 ? "…" : ""}</p>
+      <div class="azioni"><button type="button" data-azione="carica-scuola">Carica l'orario di ${n}
+        ${n === 1 ? "docente" : "docenti"}${esc(sostituisce)}</button>
+        <button type="button" class="secondario" data-azione="annulla-scuola">Annulla</button></div>`
+      : `<p class="avviso">Non trovo nessun docente: controlla che ci sia una riga per docente con il nome nella prima colonna.</p>`}`;
+}
+
+function stampaScuola() {
+  const i = imp();
+  const r = residuiScuola(dati);
+  $("#stampa").innerHTML = `
+    <h1>Residui orari dei docenti · a.s. ${esc(i.anno)}</h1>
+    <p>${esc(comeSiConta(calcola(dati)))}. Ore da ${esc([...new Set(i.durate)].join(", "))} minuti
+      rispetto a ${i.riferimento}.</p>
+    <table>
+      <thead><tr><th>Docente</th><th>Ore a settimana</th><th>Residuo a settimana</th><th>Nell'anno</th></tr></thead>
+      <tbody>${r.righe.map((x) => `<tr><td>${esc(x.nome)}</td><td>${x.ore}</td>
+        <td>${esc(formattaMinuti(x.settimana))}</td><td>${esc(formattaMinuti(x.totale))}</td></tr>`).join("")}</tbody>
+    </table>
+    <p class="firma">Data ${esc(dataBreve(oggi()))}<br><br>Firma ______________________________</p>`;
+  window.print();
 }
 
 // ---------------------------------------------------------------------------
@@ -543,7 +648,11 @@ function mostraScheda(nome) {
 
 function disegna() {
   aggiornaStatoBackup();
+  // Il riepilogo in alto riguarda il proprio orario: nella scheda della scuola
+  // confonderebbe.
+  $("#riepilogo").hidden = schedaAttiva === "scuola";
   disegnaRiepilogo();
+  if (schedaAttiva === "scuola") disegnaScuola();
   if (schedaAttiva === "orario") disegnaOrario();
   if (schedaAttiva === "anno") disegnaAnno();
   if (schedaAttiva === "recuperi") disegnaRecuperi();
@@ -558,6 +667,38 @@ const azioni = {
   esporta,
   stampa,
   csv,
+  "stampa-scuola": stampaScuola,
+  "modello-scuola"() {
+    scarica(`orario-docenti-modello-${oggi()}.csv`, inCsv(modelloScuola(dati)), "text/csv");
+  },
+  "csv-scuola"() {
+    const r = residuiScuola(dati);
+    scarica(`residui-docenti-${oggi()}.csv`, inCsv([
+      ["Docente", "Ore a settimana", "Minuti a settimana", "Minuti nell'anno", "Nell'anno"],
+      ...r.righe.map((x) => [x.nome, x.ore, x.settimana, x.totale, formattaMinuti(x.totale)]),
+    ]), "text/csv");
+  },
+  "csv-sostituzioni"() {
+    scarica(`ore-da-recuperare-${oggi()}.csv`, inCsv(tabellaPerSostituzioni(dati)), "text/csv");
+  },
+  "carica-scuola"() {
+    applicaScuola(dati, leggiOrarioScuola(testoScuola, imp()));
+    testoScuola = "";
+    salva(); disegna();
+  },
+  "annulla-scuola"() { testoScuola = ""; disegna(); },
+  "svuota-scuola"() {
+    if (!confirm("Tolgo l'elenco dei docenti e i loro orari da questo browser? Il tuo orario resta.")) return;
+    dati.scuola = { data: null, docenti: [] };
+    salva(); disegna();
+  },
+  "usa-come-mio"(b) {
+    const nome = dati.scuola.docenti[Number(b.dataset.i)]?.nome;
+    if (!orarioVuotoDavvero() && !confirm(`Il tuo orario sarà sostituito da quello di ${nome}. Procedo?`)) return;
+    usaComeMio(dati, Number(b.dataset.i));
+    salva();
+    mostraScheda("orario");
+  },
 
   esempio() {
     if (!orarioVuotoDavvero() && !confirm("L'orario di esempio sostituirà il tuo. Procedo?")) return;
@@ -634,6 +775,20 @@ const modifiche = {
     if (v > 0 && v <= 240) imp().riferimento = v;
   },
   docente(el) { dati.docente = el.value.trim().slice(0, 80); },
+  "file-scuola"(el) {
+    const file = el.files[0];
+    el.value = "";
+    if (!file) return false;
+    if (/\.xlsx?$/i.test(file.name)) {
+      alert("I file Excel non si leggono direttamente: in Excel scegli File → Salva con nome → CSV, "
+        + "oppure copia la tabella e incollala nella casella.");
+      return false;
+    }
+    const lettore = new FileReader();
+    lettore.onload = () => { testoScuola = String(lettore.result); disegna(); };
+    lettore.readAsText(file);
+    return false;
+  },
   importa(el) { if (el.files[0]) importaBackup(el.files[0]); el.value = ""; return false; },
 };
 
@@ -649,6 +804,13 @@ document.addEventListener("change", (ev) => {
   if (modifiche[el.dataset.cambia](el) === false) return;
   salva();
   disegna();
+});
+
+// Il testo incollato per la scuola aggiorna solo l'anteprima.
+document.addEventListener("input", (ev) => {
+  if (!ev.target.matches("[data-testo-scuola]")) return;
+  testoScuola = ev.target.value;
+  aggiornaAnteprimaScuola();
 });
 
 // Le caselle dell'orario si salvano a ogni tasto e aggiornano solo i totali.

@@ -13,7 +13,7 @@ propria copia e la configura con l'indirizzo del proprio sito.
 |---|---|---|
 | **Circolari** | avvisa su Telegram e/o WhatsApp quando il sito pubblica una nuova circolare (controllo ogni ora, 7-18) | pronta |
 | **Sostituzioni** | pagina web che propone i sostituti a partire da orario, ore da recuperare e assenti; i dati restano nel browser ([guida](docs/sostituzioni.md)) | pronta (inserimento a mano; import da Excel in arrivo) |
-| **Residui** | pagina web per il singolo docente: dall'orario e dalla durata delle ore (es. 55 minuti) calcola i minuti da recuperare nella settimana e nell'anno, e tiene il conto dei recuperi ([guida](docs/residui.md)) | pronta |
+| **Residui** | pagina web per il singolo docente: dall'orario e dalla durata delle ore (es. 55 minuti) calcola i minuti da recuperare nella settimana e nell'anno, e tiene il conto dei recuperi; dall'orario di tutta la scuola, i residui di ogni docente ([guida](docs/residui.md)) | pronta |
 
 ## Iniziare in 5 passi
 
@@ -47,6 +47,7 @@ web/                 mini app che girano nel browser (pubblicate con GitHub Page
     app.js           interfaccia, salvataggio nel browser, backup
   residui/           stessa struttura: index.html, logica.js, app.js, stile.css
   comune/eureka.css  stile comune delle pagine (sulla falsariga di Eureka! Lab)
+  comune/orario.js   lettura degli orari incollati da Excel, comune a Sostituzioni e Residui
   comune/font/       caratteri usati dalle pagine (licenza OFL)
 data/<mini app>/     stato di ogni mini app (ricommittato dal workflow)
 tests/               test con dati d'esempio

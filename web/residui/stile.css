@@ -72,3 +72,10 @@ table.voci { width: auto; max-width: 100%; }
 .orario tr.mensa th { font-family: var(--f-mano); font-weight: 400; font-size: 1.05rem; color: var(--tenue); }
 .orario tr.mensa input.cella:placeholder-shown { background: color-mix(in srgb, var(--verde) 22%, var(--biglietto)); border-style: dashed; }
 .orario tr.pomeriggio th, .orario tr.pomeriggio td { padding-top: .7rem; }
+
+/* Tutta la scuola */
+.scuola td, .scuola th { white-space: nowrap; }
+.scuola td.nome { font-family: var(--f-titoli); font-weight: 800; white-space: normal; }
+.scuola tfoot th, .scuola tfoot td { border-bottom: 0; font-weight: 800; }
+.scuola tfoot th { font-family: var(--f-titoli); color: var(--inchiostro); }
+#testo-scuola { margin-top: .3rem; }
