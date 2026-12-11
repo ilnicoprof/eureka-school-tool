@@ -4,14 +4,15 @@
 import { GIORNI, impostazioniPredefinite, giornataVuota, oggi } from "./logica.js";
 
 // Una giornata tipo per docente, ripetuta uguale dal lunedì al venerdì:
-// sei ore, "-" = libero, "D" = a disposizione, altrimenti la classe.
+// sei ore, "-" = libero, "D" = a disposizione, altrimenti la classe. Il lunedì e
+// il giovedì c'è il rientro: mensa (7ª ora) e due ore di pomeriggio (8ª e 9ª).
 const DOCENTI = [
-  { nome: "M. R.", disciplina: "Lettere", residui: 0, giorno: "1A 1A 2A - 3A 3A" },
+  { nome: "M. R.", disciplina: "Lettere", residui: 0, giorno: "1A 1A 2A - 3A 3A", rientro: "1A 1A 1A" },
   { nome: "L. B.", disciplina: "Matematica e scienze", residui: 2, giorno: "2A 3A - 1A 1B -" },
-  { nome: "G. V.", disciplina: "Inglese", residui: 0, giorno: "3A - 1A 2A - 2B" },
+  { nome: "G. V.", disciplina: "Inglese", residui: 0, giorno: "3A - 1A 2A - 2B", rientro: "2B - 2B" },
   { nome: "A. C.", disciplina: "Tecnologia", residui: 0, giorno: "1B 2B 3B - - -" },
-  { nome: "F. P.", disciplina: "Arte e immagine", residui: 1, giorno: "- 1B 2B 3B 2A -" },
-  { nome: "S. T.", disciplina: "Lettere", residui: 0, giorno: "2B D D 1B D 1A" },
+  { nome: "F. P.", disciplina: "Arte e immagine", residui: 1, giorno: "- 1B 2B 3B 2A -", rientro: "- 2B -" },
+  { nome: "S. T.", disciplina: "Lettere", residui: 0, giorno: "2B D D 1B D 1A", rientro: "- - 1A" },
   { nome: "E. M.", disciplina: "Sostegno", residui: 2, sostegno: true, giorno: "- 2B 2B 3B 3B -" },
   { nome: "P. D.", disciplina: "Musica", residui: 0, eccedenti: true, giorno: "3B - 1B 2B - 1B" },
 ];
@@ -21,9 +22,14 @@ export function datiEsempio() {
   // Nell'esempio sono attivi tutti i titoli, così si vedono tutti i casi.
   impostazioni.ammessi = { residui: true, disposizione: true, eccedenti: true };
   const docenti = DOCENTI.map((d, i) => {
-    const ore = d.giorno.split(" ").map((v) => (v === "-" ? "" : v));
+    const leggi = (t) => t.split(" ").map((v) => (v === "-" ? "" : v));
+    const ore = [...leggi(d.giorno), "", "", ""];
+    const conRientro = [...leggi(d.giorno), ...leggi(d.rientro || "- - -")];
     const orario = {};
-    for (const g of GIORNI) orario[g] = impostazioni.giorni.includes(g) ? [...ore] : Array(6).fill("");
+    for (const g of GIORNI) {
+      if (!impostazioni.giorni.includes(g)) orario[g] = Array(impostazioni.oreGiorno).fill("");
+      else orario[g] = g === "lun" || g === "gio" ? [...conRientro] : [...ore];
+    }
     return {
       id: "d" + (i + 1), nome: d.nome, disciplina: d.disciplina,
       sostegno: Boolean(d.sostegno), eccedenti: Boolean(d.eccedenti),

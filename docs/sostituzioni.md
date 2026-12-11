@@ -24,7 +24,10 @@ questo serve il backup.
 
 ## Preparazione, una volta all'anno
 
-1. Scheda **Impostazioni e backup**: giorni di lezione e ore al giorno.
+1. Scheda **Impostazioni e backup**: giorni di lezione, ore al giorno e ora della
+   mensa. Di partenza sono 9 ore con la mensa alla 7ª: le sei del mattino, la mensa
+   e le due del pomeriggio del tempo prolungato. Nei giorni senza rientro le ore in
+   più restano vuote. Con 0 come ora della mensa non c'è mensa.
 2. Scheda **Docenti e orario**, riquadro *Importa da Excel o da file*. Ci sono tre
    modi, da scegliere con i bottoni in alto; in tutti si copia la tabella da Excel
    (o da un foglio Google) e la si incolla, oppure si carica un file CSV o di testo.
@@ -34,7 +37,10 @@ questo serve il backup.
      Una riga di intestazione viene saltata, i nomi già presenti pure, e chi ha
      "sostegno" nella disciplina viene segnato come docente di sostegno.
    - **Orario**: una riga per docente e una colonna per ogni ora, con intestazione
-     **Docente · Lun 1 · Lun 2 · … · Ven 6**. Va bene anche l'intestazione su due
+     **Docente · Lun 1 · … · Lun 7 (mensa) · Lun 8 · Lun 9 · Mar 1 · … · Ven 9**.
+     Nella colonna della mensa va la classe con cui il docente va in mensa (va bene
+     anche `Mensa 2A`). Se il file arriva a un'ora oltre quelle impostate, le ore al
+     giorno vengono aumentate da sole. Va bene anche l'intestazione su due
      righe (giorni sopra, ore sotto) che producono molti programmi per l'orario.
      Nelle caselle la classe; `D`, `Disp` o `Pot` per le ore a disposizione; vuota
      se il docente è libero. Testo dopo la classe (es. `1A LET`) viene ignorato.

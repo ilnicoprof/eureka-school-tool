@@ -72,7 +72,10 @@ export const TIPI = {
 export function impostazioniPredefinite() {
   return {
     giorni: ["lun", "mar", "mer", "gio", "ven"],
-    oreGiorno: 6,
+    // Fino alla 9ª: dopo la 6ª c'è la mensa (7ª), poi le due ore del pomeriggio del
+    // tempo prolungato. Nei giorni senza rientro quelle ore restano vuote.
+    oreGiorno: 9,
+    oraMensa: 7, // 0 = nessuna ora di mensa
     // Massimo di sostituzioni per docente nella stessa giornata (0 = nessun limite).
     tettoGiornaliero: 2,
     // Chi può essere proposto: basta uno dei titoli attivi.
@@ -95,6 +98,13 @@ export function impostazioniPredefinite() {
     // Nel foglio da affiggere si indica anche chi è assente? Di norma no.
     stampaAssente: false,
   };
+}
+
+// Come si chiama un'ora: "3ª ora", oppure "mensa" per l'ora della mensa.
+// Con breve: "3ª" e "mensa".
+export function nomeOra(ora, impostazioni, breve = false) {
+  if (ora && ora === impostazioni?.oraMensa) return "mensa";
+  return breve ? `${ora}ª` : `${ora}ª ora`;
 }
 
 export function datiVuoti() {
@@ -242,13 +252,13 @@ const NOMI_COLONNA = { lun: "Lun", mar: "Mar", mer: "Mer", gio: "Gio", ven: "Ven
 // Rossi" non è un giorno.
 const GIORNO_INTESTAZIONE = new RegExp(
   "^(lu|ma|me|gi|ve|sa)(n|nedi|nedì|r|rtedi|rtedì|r?coledi|r?coledì|o|ovedi|ovedì|n|nerdi|nerdì|b|bato)?\\.?" +
-  "\\s*[-_/]?\\s*(\\d{1,2})?\\s*(ª|°|a|ora)?$", "i");
+  "\\s*[-_/]?\\s*(\\d{1,2})?\\s*(ª|°|a|ora)?\\s*\\(?\\s*(mensa|pranzo)?\\s*\\)?$", "i");
 
 function intestazione(v) {
   const m = String(v).trim().match(GIORNO_INTESTAZIONE);
   if (!m) return null;
   const giorno = { lu: "lun", ma: "mar", me: "mer", gi: "gio", ve: "ven", sa: "sab" }[m[1].toLowerCase()];
-  return { giorno, ora: m[3] ? Number(m[3]) : null };
+  return { giorno, ora: m[3] ? Number(m[3]) : null, mensa: Boolean(m[5]) };
 }
 
 // Interpreta il valore di una casella dell'orario esportato: la classe, "D" se
@@ -259,6 +269,9 @@ export function cellaImportata(v) {
   const t = grezzo.replace(/\s+/g, "");
   if (!t || /^[-–—.]+$/.test(t)) return "";
   if (/^(D|A\/?D|POT|POTENZIAMENTO)$/.test(t) || t.startsWith("DISP")) return "D";
+  // "MENSA 2A" o "MENSA - 2A": conta la classe con cui va in mensa.
+  const mensa = grezzo.match(/^(MENSA|PRANZO)\W*(\d\s?[A-Z]{1,3})\b/);
+  if (mensa) return mensa[2].replace(/\s/g, "");
   const m = grezzo.match(/^(\d\s?[A-Z]{1,3})[\s\-_/(]/);
   return m ? m[1].replace(/\s/g, "") : t;
 }
@@ -273,14 +286,27 @@ export function cellaImportata(v) {
 export function interpretaOrario(testo, impostazioni) {
   const righe = leggiTabella(testo);
   const avvisi = [];
-  if (!righe.length) return { docenti: [], avvisi };
+  const mensa = impostazioni.oraMensa || null;
+  if (!righe.length) return { docenti: [], avvisi, oreGiorno: impostazioni.oreGiorno };
 
-  const oreDi = (v) => { const m = String(v).trim().match(/^(\d{1,2})\s*(ª|°|a|ora)?$/i); return m ? Number(m[1]) : null; };
+  const oreDi = (v) => {
+    const t = String(v).trim();
+    if (mensa && /^\(?\s*(mensa|pranzo)\s*\)?$/i.test(t)) return mensa;
+    const m = t.match(/^(\d{1,2})\s*(ª|°|a|ora)?\s*\(?\s*(mensa|pranzo)?\s*\)?$/i);
+    return m ? Number(m[1]) : null;
+  };
+  // Una cella "Lun mensa" senza numero vale l'ora della mensa impostata.
+  const colonna = (v) => {
+    const c = intestazione(v);
+    if (!c) return null;
+    const ora = c.ora || (c.mensa ? mensa : null);
+    return { giorno: c.giorno, ora };
+  };
   let colonne = null; // indice di colonna → { giorno, ora }
   let inizio = 0;
 
   // Intestazione su una riga: giorno e ora nella stessa cella.
-  const una = righe[0].map((v) => { const c = intestazione(v); return c && c.ora ? c : null; });
+  const una = righe[0].map((v) => { const c = colonna(v); return c && c.ora ? c : null; });
   if (una.some(Boolean)) {
     colonne = una; inizio = 1;
   } else if (righe.length > 1 && righe[0].some((v) => intestazione(v))) {
@@ -303,9 +329,17 @@ export function interpretaOrario(testo, impostazioni) {
     avvisi.push("Intestazione non riconosciuta: ho letto le colonne in ordine, dalla 1ª ora del " +
       `${NOMI_GIORNI[impostazioni.giorni[0]].toLowerCase()} in poi.`);
   }
-  const fuori = colonne.filter((c) => c && (c.ora > impostazioni.oreGiorno || !impostazioni.giorni.includes(c.giorno)));
+  // Se il file ha più ore di quelle impostate (es. il pomeriggio), le ore al
+  // giorno crescono fino all'ultima presente, al massimo 12.
+  const valide = (c) => c && c.ora <= 12 && impostazioni.giorni.includes(c.giorno);
+  const fuori = colonne.filter((c) => c && !valide(c));
   if (fuori.length) {
-    avvisi.push(`${fuori.length} colonne cadono fuori dai giorni o dalle ore impostati e sono state ignorate.`);
+    avvisi.push(`${fuori.length} colonne cadono fuori dai giorni di lezione impostati e sono state ignorate.`);
+  }
+  const oreGiorno = Math.max(impostazioni.oreGiorno, ...colonne.filter(valide).map((c) => c.ora));
+  if (oreGiorno > impostazioni.oreGiorno) {
+    avvisi.push(`Il file arriva alla ${oreGiorno}ª ora: le ore al giorno passano da ` +
+      `${impostazioni.oreGiorno} a ${oreGiorno}.`);
   }
 
   const docenti = [];
@@ -313,15 +347,15 @@ export function interpretaOrario(testo, impostazioni) {
     const nome = r[0];
     if (!nome) continue;
     const orario = {};
-    for (const g of GIORNI) orario[g] = Array(impostazioni.oreGiorno).fill("");
+    for (const g of GIORNI) orario[g] = Array(oreGiorno).fill("");
     r.forEach((v, i) => {
       const c = colonne[i];
-      if (!c || c.ora > impostazioni.oreGiorno) return;
+      if (!valide(c)) return;
       orario[c.giorno][c.ora - 1] = cellaImportata(v);
     });
     docenti.push({ nome, orario });
   }
-  return { docenti, avvisi };
+  return { docenti, avvisi, oreGiorno };
 }
 
 function trovaPerNome(dati, nome) {
@@ -331,8 +365,9 @@ function trovaPerNome(dati, nome) {
 
 // Applica un orario importato: aggiorna i docenti già presenti (stesso nome) e
 // aggiunge gli altri.
-export function applicaOrario(dati, importati) {
+export function applicaOrario(dati, importati, oreGiorno = dati.impostazioni.oreGiorno) {
   let nuovi = structuredClone(dati);
+  nuovi.impostazioni.oreGiorno = Math.max(nuovi.impostazioni.oreGiorno, oreGiorno);
   const aggiornati = [], aggiunti = [];
   for (const imp of importati) {
     let d = trovaPerNome(nuovi, imp.nome);
@@ -344,6 +379,7 @@ export function applicaOrario(dati, importati) {
     }
     d.orario = structuredClone(imp.orario);
   }
+  nuovi = normalizzaDati(nuovi); // stesse ore per tutti i docenti
   return { dati: nuovi, aggiornati, aggiunti };
 }
 
@@ -367,7 +403,11 @@ export function applicaResidui(dati, importati, data, causale = "ore da recupera
 export function modelloOrario(dati) {
   const imp = dati.impostazioni;
   const intest = ["Docente"];
-  for (const g of imp.giorni) for (let o = 1; o <= imp.oreGiorno; o++) intest.push(`${NOMI_COLONNA[g]} ${o}`);
+  for (const g of imp.giorni) {
+    for (let o = 1; o <= imp.oreGiorno; o++) {
+      intest.push(`${NOMI_COLONNA[g]} ${o}${o === imp.oraMensa ? " (mensa)" : ""}`);
+    }
+  }
   const righe = [intest];
   for (const d of [...dati.docenti].sort((a, b) => confrontaTesto(a.nome, b.nome))) {
     const r = [d.nome];
@@ -415,6 +455,8 @@ export function normalizzaDati(grezzi) {
   imp.giorni = GIORNI.filter((g) => (imp.giorni || []).includes(g));
   imp.oreGiorno = Math.min(12, Math.max(1, Number(imp.oreGiorno) || 6));
   imp.tettoGiornaliero = Math.max(0, Number(imp.tettoGiornaliero) || 0);
+  imp.oraMensa = Math.trunc(Number(imp.oraMensa) || 0);
+  if (imp.oraMensa < 0 || imp.oraMensa > imp.oreGiorno) imp.oraMensa = 0;
   const vecchie = grezzi.impostazioni || {};
   imp.ammessi = { ...base.impostazioni.ammessi, ...(vecchie.ammessi || {}) };
   imp.presenza = { ...base.impostazioni.presenza, ...(vecchie.presenza || {}) };
@@ -559,7 +601,7 @@ export function proponi(dati, giornata) {
         else {
           const nome = perId.get(voluto)?.nome || "il docente scelto";
           risultato.avvisi.push(
-            `${s.ora}ª ora, ${s.classe}: ${nome} non è più disponibile, ` +
+            `${nomeOra(s.ora, imp)}, ${s.classe}: ${nome} non è più disponibile, ` +
             "ho riproposto la scelta automatica.");
         }
       }
@@ -788,7 +830,7 @@ export function registroDocente(dati, id) {
     totali.sostituzioni++;
     voci.push({
       n: s.n, data: s.data, ora: s.ora, genere: "sostituzione", tipo: s.tipo,
-      descrizione: `sostituzione ${s.ora}ª ora in ${s.classe} (per ${s.nomeAssente})`,
+      descrizione: `sostituzione ${nomeOra(s.ora, dati.impostazioni)} in ${s.classe} (per ${s.nomeAssente})`,
       delta: s.tipo === "recupero" ? -1 : 0,
     });
   }

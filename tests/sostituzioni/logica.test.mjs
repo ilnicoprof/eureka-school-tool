@@ -10,7 +10,7 @@ import {
   giornataVuota, giornoDaData, nuovoDocente, impostazioniPredefinite,
   annullaSostituzione, registraMovimento, eliminaMovimento, registroDocente, riepilogoDocenti,
   interpretaElenco, aggiungiDocenti, datiVuoti, leggiTabella, cellaImportata,
-  interpretaOrario, interpretaResidui, applicaOrario, applicaResidui, modelloOrario, modelloResidui,
+  nomeOra, interpretaOrario, interpretaResidui, applicaOrario, applicaResidui, modelloOrario, modelloResidui,
 } from "../../web/sostituzioni/logica.js";
 import { datiEsempio as esempioCompleto } from "../../web/sostituzioni/esempio.js";
 
@@ -234,7 +234,7 @@ test("nuovo docente con identificativo libero", () => {
   const d = nuovoDocente(dati, "  Z. Z. ");
   assert.equal(d.id, "d9");
   assert.equal(d.nome, "Z. Z.");
-  assert.equal(d.orario.lun.length, 6);
+  assert.equal(d.orario.lun.length, 9);
 });
 
 // ---------------------------------------------------------------------------
@@ -507,8 +507,8 @@ test("orario con intestazione su una riga", () => {
   const { docenti, avvisi } = interpretaOrario(testo, imp);
   assert.deepEqual(avvisi, []);
   assert.equal(docenti.length, 1);
-  assert.deepEqual(docenti[0].orario.lun, ["2B", "D", "", "", "", ""]);
-  assert.deepEqual(docenti[0].orario.ven, ["", "", "", "", "", "3A"]);
+  assert.deepEqual(docenti[0].orario.lun, ["2B", "D", "", "", "", "", "", "", ""]);
+  assert.deepEqual(docenti[0].orario.ven, ["", "", "", "", "", "3A", "", "", ""]);
 });
 
 test("orario con intestazione su due righe e giorni in celle unite", () => {
@@ -532,11 +532,42 @@ test("orario senza intestazione: colonne in ordine, con avviso", () => {
   assert.match(avvisi[0], /in ordine/);
 });
 
-test("colonne oltre le ore impostate: ignorate con avviso", () => {
+test("giorni non impostati ignorati; ore in più allungano la giornata", () => {
   const imp = impostazioniPredefinite();
-  const { docenti, avvisi } = interpretaOrario("Docente;Lun 1;Lun 7;Sab 1\nA. B.;1A;2A;3A", imp);
-  assert.deepEqual(docenti[0].orario.lun, ["1A", "", "", "", "", ""]);
-  assert.match(avvisi[0], /2 colonne/);
+  imp.oreGiorno = 6;
+  const { docenti, avvisi, oreGiorno } = interpretaOrario("Docente;Lun 1;Lun 8;Sab 1\nA. B.;1A;2A;3A", imp);
+  assert.equal(oreGiorno, 8);
+  assert.deepEqual(docenti[0].orario.lun, ["1A", "", "", "", "", "", "", "2A"]);
+  assert.match(avvisi[0], /1 colonne/);
+  assert.match(avvisi[1], /da 6 a 8/);
+
+  const dati = datiEsempio();
+  dati.impostazioni.oreGiorno = 6;
+  const nuovi = applicaOrario(normalizzaDati(dati), docenti, oreGiorno).dati;
+  assert.equal(nuovi.impostazioni.oreGiorno, 8);
+  assert.ok(nuovi.docenti.every((d) => d.orario.mar.length === 8));
+});
+
+test("mensa: intestazioni, caselle e nome dell'ora", () => {
+  const imp = impostazioniPredefinite(); // 9 ore, mensa alla 7ª
+  const una = interpretaOrario("Docente;Lun 7 (mensa);Gio mensa;Gio 9\nA. B.;Mensa 2A;2B MENSA;3C", imp);
+  assert.deepEqual(una.avvisi, []);
+  const o = una.docenti[0].orario;
+  assert.deepEqual([o.lun[6], o.gio[6], o.gio[8]], ["2A", "2B", "3C"]);
+
+  const due = interpretaOrario("\tLunedì\t\t\n\t6\tMensa\t8\nA. B.\t1A\t1A\t1B\n", imp);
+  assert.deepEqual(due.docenti[0].orario.lun.slice(5, 8), ["1A", "1A", "1B"]);
+
+  assert.equal(nomeOra(7, imp), "mensa");
+  assert.equal(nomeOra(3, imp), "3ª ora");
+  assert.equal(nomeOra(3, imp, true), "3ª");
+  assert.equal(modelloOrario({ impostazioni: imp, docenti: [] })[0][7], "Lun 7 (mensa)");
+});
+
+test("ora della mensa fuori dalle ore del giorno: nessuna mensa", () => {
+  const dati = datiEsempio();
+  dati.impostazioni.oreGiorno = 6;
+  assert.equal(normalizzaDati(dati).impostazioni.oraMensa, 0);
 });
 
 test("applicare l'orario: aggiorna i presenti e aggiunge gli altri", () => {
@@ -546,7 +577,7 @@ test("applicare l'orario: aggiorna i presenti e aggiunge gli altri", () => {
   const { dati: nuovi, aggiornati, aggiunti } = applicaOrario(dati, docenti);
   assert.deepEqual(aggiornati, ["M. R."]);
   assert.deepEqual(aggiunti, ["N. N."]);
-  assert.deepEqual(nuovi.docenti.find((d) => d.nome === "M. R.").orario.lun, ["3C", "", "", "", "", ""]);
+  assert.deepEqual(nuovi.docenti.find((d) => d.nome === "M. R.").orario.lun, ["3C", "", "", "", "", "", "", "", ""]);
   assert.equal(nuovi.docenti.length, 9);
 });
 
@@ -564,7 +595,7 @@ test("ore da recuperare importate: il saldo diventa quello indicato", () => {
 test("modelli da compilare, rileggibili dall'importazione", () => {
   const dati = datiEsempio();
   const orario = modelloOrario(dati);
-  assert.equal(orario[0].length, 1 + 5 * 6);
+  assert.equal(orario[0].length, 1 + 5 * 9);
   assert.deepEqual(orario[0].slice(0, 3), ["Docente", "Lun 1", "Lun 2"]);
   const testo = orario.map((r) => r.join(";")).join("\n");
   const { docenti, avvisi } = interpretaOrario(testo, dati.impostazioni);

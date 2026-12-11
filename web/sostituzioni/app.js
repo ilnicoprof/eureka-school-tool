@@ -6,7 +6,7 @@ import {
   datiVuoti, giornataVuota, normalizzaDati, normalizzaCella, normalizzaClasse,
   nuovoDocente, giornoDaData, oggi, proponi, conferma, annullaGiornata, riepilogoMese,
   annullaSostituzione, registraMovimento, eliminaMovimento, registroDocente, riepilogoDocenti,
-  interpretaElenco, aggiungiDocenti, interpretaOrario, interpretaResidui,
+  nomeOra, interpretaElenco, aggiungiDocenti, interpretaOrario, interpretaResidui,
   applicaOrario, applicaResidui, modelloOrario, modelloResidui,
 } from "./logica.js";
 import { datiEsempio } from "./esempio.js";
@@ -210,7 +210,7 @@ function rigaAssente(a, giorno) {
     const attiva = a.ore === null || a.ore.includes(ora);
     ore.push(`<button type="button" class="ora ${attiva ? "attiva" : ""}" aria-pressed="${attiva}"
       data-azione="ora-assenza" data-docente="${esc(d.id)}" data-ora="${ora}"
-      title="${esc(v === "D" ? "a disposizione" : v)}">${ora}ª</button>`);
+      title="${esc(v === "D" ? "a disposizione" : v)}">${nomeOra(ora, dati.impostazioni, true)}</button>`);
   }
   return `<li>
     <span class="nome">${esc(d.nome)}</span>
@@ -235,7 +235,7 @@ function tabellaProposta(risultato) {
 }
 
 function oraScoperta(o) {
-  const titolo = `<h3>${o.ora}ª ora · ${esc(o.classe)}</h3>
+  const titolo = `<h3>${nomeOra(o.ora, dati.impostazioni)} · ${esc(o.classe)}</h3>
     <span class="nota">assente: ${esc(o.nomeAssente)}</span>`;
   if (o.confermata) {
     return `<div class="ora-scoperta confermata"><div class="intestazione">${titolo}
@@ -279,7 +279,7 @@ function stampa() {
   const g = dati.giornata;
   const r = proponi(dati, g);
   const conAssente = dati.impostazioni.stampaAssente;
-  const righe = r.ore.map((o) => `<tr><td>${o.ora}ª</td><td>${esc(o.classe)}</td>
+  const righe = r.ore.map((o) => `<tr><td>${nomeOra(o.ora, dati.impostazioni, true)}</td><td>${esc(o.classe)}</td>
     <td>${o.scelto ? esc(o.scelto.nome) : "<i>da definire</i>"}</td>
     ${conAssente ? `<td>${esc(o.nomeAssente)}</td>` : ""}</tr>`).join("");
   stampaPagina(`
@@ -452,7 +452,8 @@ const MODI_IMPORT = {
   orario: {
     titolo: "Orario",
     spiega: `Una riga per docente e una colonna per ogni ora: <b>Docente · Lun 1 · Lun 2 · … ·
-      Ven 6</b>. In ogni casella la classe, <b>D</b> se è a disposizione, vuota se è libero.
+      Ven 9</b>, mensa e pomeriggio compresi. In ogni casella la classe (anche quella con cui va
+      in mensa), <b>D</b> se è a disposizione, vuota se è libero.
       Va bene anche l'intestazione su due righe (giorni sopra, ore sotto) di molti programmi
       per l'orario. Seleziona tutta la tabella in Excel, copia e incolla qui. Chi c'è già
       viene aggiornato, gli altri vengono aggiunti. Il modello contiene già i docenti inseriti.`,
@@ -523,11 +524,11 @@ function importa() {
     esitoImport = `Aggiunti ${esito.aggiunti.length} docenti.` +
       (esito.saltati.length ? ` Già presenti, saltati: ${esito.saltati.join(", ")}` : "");
   } else if (modoImport === "orario") {
-    const { docenti } = interpretaOrario(testoImport, dati.impostazioni);
+    const { docenti, oreGiorno } = interpretaOrario(testoImport, dati.impostazioni);
     if (!docenti.length) { alert("Non ho trovato righe di docenti nell'orario."); return; }
     const presenti = docenti.filter((d) => dati.docenti.some((x) => x.nome.toLowerCase() === d.nome.toLowerCase())).length;
     if (presenti && !confirm(`Sostituisco l'orario di ${presenti} docenti già presenti?`)) return;
-    const esito = applicaOrario(dati, docenti);
+    const esito = applicaOrario(dati, docenti, oreGiorno);
     dati = esito.dati;
     esitoImport = `Orario importato: ${esito.aggiornati.length} docenti aggiornati, ${esito.aggiunti.length} aggiunti. ` +
       "Controlla qualche docente qui sotto prima di usarlo.";
@@ -553,9 +554,9 @@ function disegnaDocente() {
   const giorni = GIORNI.filter((g) => imp.giorni.includes(g));
   let griglia = `<tr><th></th>${giorni.map((g) => `<th>${NOMI_GIORNI[g].slice(0, 3)}</th>`).join("")}</tr>`;
   for (let ora = 1; ora <= imp.oreGiorno; ora++) {
-    griglia += `<tr><th>${ora}ª</th>${giorni.map((g) => `<td><input type="text" class="cella"
+    griglia += `<tr><th>${nomeOra(ora, imp, true)}</th>${giorni.map((g) => `<td><input type="text" class="cella"
       data-cambia="cella" data-giorno="${g}" data-ora="${ora}" maxlength="12"
-      aria-label="${NOMI_GIORNI[g]}, ${ora}ª ora" value="${esc(d.orario[g]?.[ora - 1] ?? "")}"></td>`).join("")}</tr>`;
+      aria-label="${NOMI_GIORNI[g]}, ${nomeOra(ora, imp)}" value="${esc(d.orario[g]?.[ora - 1] ?? "")}"></td>`).join("")}</tr>`;
   }
   el.innerHTML = `
     <div class="pannello">
@@ -601,7 +602,7 @@ function disegnaStorico() {
         <h2>Registro</h2>
         <div class="tabella-scorre"><table class="elenco"><thead><tr><th>Data</th><th>Ora</th><th>Classe</th>
           <th>Sostituto</th><th>Assente</th><th>Tipo</th></tr></thead><tbody>
-          ${voci.map((s) => `<tr><td>${esc(dataBreve(s.data))}</td><td>${s.ora}ª</td>
+          ${voci.map((s) => `<tr><td>${esc(dataBreve(s.data))}</td><td>${nomeOra(s.ora, dati.impostazioni, true)}</td>
             <td>${esc(s.classe)}</td><td>${esc(s.nomeSostituto)}</td><td>${esc(s.nomeAssente)}</td>
             <td>${esc(TIPI[s.tipo] || s.tipo)}</td></tr>`).join("")}
         </tbody></table></div>` : `<p class="nota">Nessuna sostituzione registrata in questo mese.</p>`}
@@ -652,6 +653,10 @@ function disegnaImpostazioni() {
           ${imp.giorni.includes(g) ? "checked" : ""}> ${NOMI_GIORNI[g]}</label>`).join("")}
       </fieldset>
       <label class="campo">Ore al giorno <input type="number" min="1" max="12" data-cambia="imp" data-campo="oreGiorno" value="${imp.oreGiorno}"></label>
+      <label class="campo">Ora della mensa <input type="number" min="0" max="${imp.oreGiorno}" data-cambia="imp" data-campo="oraMensa" value="${imp.oraMensa}"></label>
+      <p class="nota">Contando anche la mensa e il pomeriggio del tempo prolungato (es. 9 ore, mensa
+        alla 7ª). Nei giorni senza rientro le ore in più restano vuote e non danno fastidio.
+        Ora della mensa 0 = nessuna.</p>
     </div>
 
     <div class="pannello">
