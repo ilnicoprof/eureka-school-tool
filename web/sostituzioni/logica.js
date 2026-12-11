@@ -6,7 +6,8 @@
 //
 //   {
 //     versione: 1,
-//     impostazioni: { giorni, oreGiorno, tettoGiornaliero, oraDopo, criteri, stampaAssente },
+//     impostazioni: { giorni, oreGiorno, tettoGiornaliero, ammessi, presenza, sostegno,
+//                     criteri, stampaAssente },
 //     docenti: [{ id, nome, disciplina, sostegno, eccedenti, residui,
 //                 orario: { lun: ["2B", "", "D", ...], ... } }],
 //     storico: [{ data, ora, classe, assente, nomeAssente, sostituto,
@@ -18,7 +19,7 @@
 // Una cella dell'orario è "" (libero), "D" (a disposizione) oppure il nome della
 // classe. Per un docente di sostegno la classe indica la classe in cui fa sostegno.
 
-export const VERSIONE = 1;
+export const VERSIONE = 2;
 
 export const GIORNI = ["lun", "mar", "mer", "gio", "ven", "sab"];
 
@@ -31,9 +32,13 @@ export const NOMI_GIORNI = {
 // impostazioni.criteri è l'ordine di priorità: si confronta il primo, a parità
 // il secondo, e così via. Ogni chiave è "più piccola = più indicato".
 export const CRITERI = {
+  presenza: {
+    etichetta: "Già a scuola (ora buca) prima di chi si ferma o deve entrare prima",
+    chiave: (c) => ({ scuola: 0, dopo: 1, prima: 2 })[c.presenza],
+  },
   disposizione: {
     etichetta: "A disposizione in quell'ora",
-    chiave: (c) => (c.tipo === "disposizione" ? 0 : 1),
+    chiave: (c) => (c.disposizione ? 0 : 1),
   },
   residui: {
     etichetta: "Ha ore da recuperare (prima chi ne ha di più)",
@@ -65,10 +70,21 @@ export function impostazioniPredefinite() {
     oreGiorno: 6,
     // Massimo di sostituzioni per docente nella stessa giornata (0 = nessun limite).
     tettoGiornaliero: 2,
-    // Chi ha appena finito le sue ore può fermarsi un'ora in più per recuperare.
-    // Entrare un'ora prima invece non si propone: andrebbe chiesto il giorno prima.
-    oraDopo: true,
-    criteri: ["disposizione", "residui", "classe", "disciplina", "equita"],
+    // Chi può essere proposto: basta uno dei titoli attivi.
+    ammessi: {
+      residui: true,       // ha ore da recuperare
+      disposizione: false, // è a disposizione in quell'ora, anche senza ore da recuperare
+      eccedenti: false,    // ha dato la disponibilità a ore eccedenti
+    },
+    // Dove si trova in quell'ora. Chi è a disposizione è sempre a scuola.
+    presenza: {
+      buca: true,   // ha lezione prima e dopo: è già a scuola
+      dopo: true,   // ha appena finito: si ferma un'ora in più
+      prima: false, // entrerebbe un'ora prima: va avvisato, di solito il giorno prima
+    },
+    // Docenti di sostegno: "mai", "residui" (solo con ore da recuperare), "come-altri".
+    sostegno: "residui",
+    criteri: ["presenza", "disposizione", "residui", "classe", "disciplina", "equita"],
     // Nel foglio da affiggere si indica anche chi è assente? Di norma no.
     stampaAssente: false,
   };
@@ -159,7 +175,19 @@ export function normalizzaDati(grezzi) {
   imp.giorni = GIORNI.filter((g) => (imp.giorni || []).includes(g));
   imp.oreGiorno = Math.min(12, Math.max(1, Number(imp.oreGiorno) || 6));
   imp.tettoGiornaliero = Math.max(0, Number(imp.tettoGiornaliero) || 0);
-  imp.oraDopo = Boolean(imp.oraDopo);
+  const vecchie = grezzi.impostazioni || {};
+  imp.ammessi = { ...base.impostazioni.ammessi, ...(vecchie.ammessi || {}) };
+  imp.presenza = { ...base.impostazioni.presenza, ...(vecchie.presenza || {}) };
+  if (!vecchie.ammessi && "oraDopo" in vecchie) {
+    // Dati della prima versione: valevano tutti e tre i titoli e l'ora dopo era un'opzione.
+    imp.ammessi = { residui: true, disposizione: true, eccedenti: true };
+    imp.presenza.dopo = Boolean(vecchie.oraDopo);
+    if (!imp.criteri.includes("presenza")) imp.criteri.unshift("presenza");
+  }
+  delete imp.oraDopo;
+  for (const k of Object.keys(imp.ammessi)) imp.ammessi[k] = Boolean(imp.ammessi[k]);
+  for (const k of Object.keys(imp.presenza)) imp.presenza[k] = Boolean(imp.presenza[k]);
+  if (!["mai", "residui", "come-altri"].includes(imp.sostegno)) imp.sostegno = "residui";
   imp.stampaAssente = Boolean(imp.stampaAssente);
   imp.criteri = (imp.criteri || []).filter((c, i, a) => c in CRITERI && a.indexOf(c) === i);
 
@@ -324,9 +352,10 @@ function candidati(dati, giorno, scoperta, stato) {
     const fatte = stato.nelGiorno.get(c.id) || 0;
     if (imp.tettoGiornaliero > 0 && fatte >= imp.tettoGiornaliero) continue;
 
-    // In quell'ora il docente è libero ed è a scuola?
+    // In quell'ora il docente è libero? E dove si trova?
     const v = cella(c, giorno, ora);
     let disposizione = false;
+    let presenza = "scuola";
     let nota = "";
     if (v === "D") {
       disposizione = true;
@@ -336,37 +365,43 @@ function candidati(dati, giorno, scoperta, stato) {
     } else if (v && c.sostegno && stato.sostegnoLiberi.has(c.id)) {
       nota = "alunno seguito assente";
     } else if (v) {
-      continue; // ha lezione
+      continue; // è in un'altra classe
     } else {
       const prima = [], dopo = [];
       for (let k = 1; k <= imp.oreGiorno; k++) {
         if (k === ora || !cella(c, giorno, k) || stato.assenteAllOra(c.id, k)) continue;
         (k < ora ? prima : dopo).push(k);
       }
-      if (prima.length && dopo.length) nota = "ora buca";
-      else if (imp.oraDopo && prima.includes(ora - 1) && !dopo.length) nota = "si ferma un'ora in più";
-      else continue; // in quell'ora non è a scuola
+      if (prima.length && dopo.length) {
+        if (!imp.presenza.buca) continue;
+        nota = "ora buca";
+      } else if (prima.includes(ora - 1) && !dopo.length) {
+        if (!imp.presenza.dopo) continue;
+        presenza = "dopo";
+        nota = "si ferma un'ora in più";
+      } else if (dopo.includes(ora + 1) && !prima.length) {
+        if (!imp.presenza.prima) continue;
+        presenza = "prima";
+        nota = "entra un'ora prima: va avvisato";
+      } else {
+        continue; // in quell'ora non è a scuola
+      }
     }
 
-    // Chi è tenuto a sostituire, e a che titolo.
+    // A che titolo può sostituire: il primo dei titoli ammessi che possiede.
     const residui = stato.residui.get(c.id) || 0;
+    if (c.sostegno && imp.sostegno === "mai") continue;
+    const ammessi = c.sostegno && imp.sostegno === "residui"
+      ? { residui: true, disposizione: false, eccedenti: false }
+      : imp.ammessi;
     let tipo;
-    if (c.sostegno) {
-      // Il sostegno si propone solo per recuperare ore, mai a disposizione.
-      if (residui <= 0) continue;
-      tipo = "recupero";
-    } else if (disposizione) {
-      tipo = "disposizione";
-    } else if (residui > 0) {
-      tipo = "recupero";
-    } else if (c.eccedenti) {
-      tipo = "eccedente";
-    } else {
-      continue; // libero ma senza obblighi
-    }
+    if (ammessi.disposizione && disposizione) tipo = "disposizione";
+    else if (ammessi.residui && residui > 0) tipo = "recupero";
+    else if (ammessi.eccedenti && c.eccedenti) tipo = "eccedente";
+    else continue;
 
     const info = {
-      id: c.id, nome: c.nome, tipo, nota, residui,
+      id: c.id, nome: c.nome, tipo, nota, residui, presenza, disposizione,
       stessaClasse: insegnaIn(c, classe),
       stessaDisciplina: stessoTesto(c.disciplina, assente.disciplina),
       sostituzioniMese: stato.nelMese.get(c.id) || 0,
@@ -388,7 +423,7 @@ function candidati(dati, giorno, scoperta, stato) {
 
 function motivo(c, classe) {
   const parti = [];
-  if (c.tipo === "disposizione") parti.push("a disposizione");
+  if (c.disposizione) parti.push("a disposizione");
   if (c.tipo === "eccedente") parti.push("ore eccedenti");
   if (c.residui > 0) parti.push(c.residui === 1 ? "1 ora da recuperare" : `${c.residui} ore da recuperare`);
   if (c.nota) parti.push(c.nota);

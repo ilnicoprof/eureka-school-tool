@@ -108,22 +108,38 @@ con una frase ("a disposizione, insegna in 2B"), che rimanda a un criterio
 deliberato: è come si decide davvero a scuola e regge a una contestazione.
 L'ordine è modificabile dalla pagina, per seguire il regolamento di ogni istituto.
 
-## Sostituzioni: chi viene proposto
+## Sostituzioni: regole a opzioni, non scritte a mano
 
-- **Solo chi è tenuto o disponibile**: a disposizione, con ore da recuperare
-  (i permessi brevi si restituiscono prioritariamente con supplenze), oppure
-  disponibile a ore eccedenti. Chi è libero senza obblighi non si propone.
-- **Solo chi è a scuola**: ora a disposizione, ora buca, oppure l'ora subito dopo
-  la fine del suo orario. Entrare prima non si propone: andrebbe chiesto il giorno
-  precedente.
-- **Sostegno**: solo se ha ore da recuperare e in quell'ora non è in classe.
+Le regole su chi proporre si scelgono con opzioni da spuntare, non scrivendole.
+Una regola libera ("ha ore da recuperare, tranne se...") richiederebbe un piccolo
+linguaggio da imparare, e una regola scritta male darebbe proposte sbagliate senza
+che nessuno se ne accorga. Le opzioni coprono i casi reali e non si possono
+sbagliare; se a una scuola ne serve un'altra, si aggiunge.
+
+Le opzioni sono di tre tipi, più l'ordine di priorità:
+
+- **Titoli**: basta averne uno tra quelli attivi. Di base solo le ore da recuperare
+  (i permessi brevi si restituiscono prioritariamente con supplenze); si possono
+  aggiungere chi è a disposizione e chi accetta ore eccedenti. Chi è libero senza
+  titoli non si propone. Se un docente ne ha più di uno conta il primo tra
+  disposizione, recupero ed eccedenti: un'ora a disposizione non scala i residui,
+  a meno che la disposizione non sia tra i titoli attivi.
+- **Presenza**: chi è già a scuola (ora buca) è distinto da chi dovrebbe fermarsi
+  un'ora in più o entrare un'ora prima. Entrare prima è spento di base, perché la
+  mattina stessa non si fa in tempo ad avvisare. Il criterio "già a scuola" è il
+  primo dell'ordine di base: a una persona già presente con meno ore da recuperare
+  si chiede prima che a una da trattenere.
+- **Sostegno**: di base solo con ore da recuperare e se in quell'ora non è in classe.
   Spostare un docente di sostegno dal suo alunno ha implicazioni delicate.
-  Se l'alunno è assente, il docente si può segnare come libero.
-- **Tetto giornaliero** (2 se non si cambia): evita di caricare sempre le stesse
-  persone, insieme al criterio di equità sul mese.
-- **Ore trattate in ordine**: chi copre la 2ª ora ha una sostituzione in più e
-  un'ora di recupero in meno quando si valuta la 3ª. Una scelta cambiata a mano
-  ricalcola le ore successive.
+- **Tetto giornaliero** (2 di base): evita di caricare sempre le stesse persone,
+  insieme al criterio di equità sul mese.
+
+Le ore sono trattate in ordine: chi copre la 2ª ora ha una sostituzione in più e
+un'ora di recupero in meno quando si valuta la 3ª. Una scelta cambiata a mano
+ricalcola le ore successive.
+
+I dati salvati con la prima versione (dove valevano tutti e tre i titoli) vengono
+convertiti mantenendo quel comportamento.
 
 ## Sostituzioni: inserimento a mano prima dell'Excel
 

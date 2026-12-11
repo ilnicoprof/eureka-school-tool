@@ -303,7 +303,7 @@ function disegnaDocente() {
         <label class="campo">Ore da recuperare <input type="number" min="0" data-cambia="campo" data-campo="residui" value="${d.residui}"></label>
       </div>
       <label class="spunta"><input type="checkbox" data-cambia="campo" data-campo="sostegno" ${d.sostegno ? "checked" : ""}>
-        Docente di sostegno <span class="nota">(proposto solo se ha ore da recuperare e in quell'ora è libero)</span></label>
+        Docente di sostegno <span class="nota">(se e quando proporlo si sceglie nelle impostazioni)</span></label>
       <label class="spunta"><input type="checkbox" data-cambia="campo" data-campo="eccedenti" ${d.eccedenti ? "checked" : ""}>
         Disponibile a ore eccedenti</label>
       <h3>Orario settimanale</h3>
@@ -373,6 +373,10 @@ function disegnaImpostazioni() {
         ${i === attivi.length - 1 ? "disabled" : ""} aria-label="Sposta giù">↓</button>` : ""}
   </li>`;
 
+  const spunta = (gruppo, chiave, testo) => `<label class="spunta"><input type="checkbox"
+    data-cambia="imp-gruppo" data-gruppo="${gruppo}" data-campo="${chiave}"
+    ${imp[gruppo][chiave] ? "checked" : ""}> ${esc(testo)}</label>`;
+
   $("#impostazioni").innerHTML = `
     <div class="pannello">
       <h2>Orario scolastico</h2>
@@ -384,18 +388,42 @@ function disegnaImpostazioni() {
     </div>
 
     <div class="pannello">
-      <h2>Criteri di scelta</h2>
-      <p class="nota">Possono sostituire: chi è a disposizione, chi ha ore da recuperare e chi
-        è disponibile a ore eccedenti, purché in quell'ora sia libero e a scuola.
-        I docenti di sostegno solo per recuperare ore. Tra questi, la proposta segue
-        l'ordine qui sotto: si guarda il primo criterio, a parità il secondo, e così via.</p>
-      <ol class="criteri">${attivi.map(criterio).join("")}${spenti.map((k) => criterio(k, -1)).join("")}</ol>
+      <h2>Chi può essere proposto</h2>
+      <p class="nota">Si propone chi in quell'ora non è in classe e ha almeno uno dei titoli spuntati.</p>
+      <fieldset class="campo"><legend>Titoli</legend>
+        ${spunta("ammessi", "residui", "Ha ore da recuperare (permessi brevi)")}
+        ${spunta("ammessi", "disposizione", "È a disposizione in quell'ora, anche senza ore da recuperare")}
+        ${spunta("ammessi", "eccedenti", "Ha dato la disponibilità a ore eccedenti (a pagamento)")}
+      </fieldset>
+      ${!Object.values(imp.ammessi).some(Boolean)
+        ? `<p class="avviso">Nessun titolo spuntato: la pagina non proporrà nessuno.</p>` : ""}
+      <fieldset class="campo"><legend>Dove si trova in quell'ora</legend>
+        <p class="nota">Chi è a disposizione è sempre a scuola. Per gli altri:</p>
+        ${spunta("presenza", "buca", "È già a scuola: ha lezione prima e dopo (ora buca)")}
+        ${spunta("presenza", "dopo", "Ha appena finito le sue ore e si può fermare un'ora in più")}
+        ${spunta("presenza", "prima", "Entrerebbe un'ora prima del suo orario (va avvisato, di solito il giorno prima)")}
+      </fieldset>
+      <label class="campo">Docenti di sostegno
+        <select data-cambia="imp-sostegno">
+          ${[["residui", "solo se hanno ore da recuperare"], ["mai", "mai"], ["come-altri", "con gli stessi titoli degli altri"]]
+            .map(([v, t]) => `<option value="${v}" ${imp.sostegno === v ? "selected" : ""}>${t}</option>`).join("")}
+        </select></label>
       <label class="campo">Massimo di sostituzioni per docente nello stesso giorno (0 = nessun limite)
         <input type="number" min="0" max="12" data-cambia="imp" data-campo="tettoGiornaliero" value="${imp.tettoGiornaliero}"></label>
-      <label class="spunta"><input type="checkbox" data-cambia="imp" data-campo="oraDopo" ${imp.oraDopo ? "checked" : ""}>
-        Proponi anche chi ha appena finito le sue ore (si ferma un'ora in più)</label>
+    </div>
+
+    <div class="pannello">
+      <h2>Ordine di priorità</h2>
+      <p class="nota">Tra chi può essere proposto, si guarda il primo criterio; a parità il
+        secondo, e così via. Spostali con le frecce per seguire il regolamento d'istituto;
+        togli la spunta a quelli che non usate.</p>
+      <ol class="criteri">${attivi.map(criterio).join("")}${spenti.map((k) => criterio(k, -1)).join("")}</ol>
+    </div>
+
+    <div class="pannello">
+      <h2>Foglio da stampare</h2>
       <label class="spunta"><input type="checkbox" data-cambia="imp" data-campo="stampaAssente" ${imp.stampaAssente ? "checked" : ""}>
-        Nel foglio da stampare indica anche il docente assente</label>
+        Indica anche il docente assente</label>
     </div>
 
     <div class="pannello">
@@ -593,6 +621,14 @@ const modifiche = {
     if (el.type === "checkbox") imp[campo] = el.checked;
     else imp[campo] = Number(el.value) || 0;
     dati = normalizzaDati(dati); // adegua le griglie se cambia il numero di ore
+    salva(); disegna();
+  },
+  "imp-gruppo"(el) {
+    dati.impostazioni[el.dataset.gruppo][el.dataset.campo] = el.checked;
+    salva(); disegna();
+  },
+  "imp-sostegno"(el) {
+    dati.impostazioni.sostegno = el.value;
     salva(); disegna();
   },
   criterio(el) {

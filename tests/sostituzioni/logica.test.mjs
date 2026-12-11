@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 
 import {
   proponi, conferma, annullaGiornata, riepilogoMese, normalizzaDati,
-  giornataVuota, giornoDaData, nuovoDocente,
+  giornataVuota, giornoDaData, nuovoDocente, impostazioniPredefinite,
 } from "../../web/sostituzioni/logica.js";
 import { datiEsempio } from "../../web/sostituzioni/esempio.js";
 
@@ -224,4 +224,106 @@ test("nuovo docente con identificativo libero", () => {
   assert.equal(d.id, "d9");
   assert.equal(d.nome, "Z. Z.");
   assert.equal(d.orario.lun.length, 6);
+});
+
+// ---------------------------------------------------------------------------
+// Regole configurabili
+
+// Dati d'esempio con le regole predefinite: si propone solo chi ha ore da recuperare.
+function datiBase() {
+  const dati = datiEsempio();
+  dati.impostazioni = impostazioniPredefinite();
+  return dati;
+}
+const residui = (dati, valori) => {
+  for (const [id, n] of Object.entries(valori)) dati.docenti.find((d) => d.id === id).residui = n;
+};
+
+test("regola base: solo chi ha ore da recuperare", () => {
+  const r = proponi(datiBase(), giornata(["d1"]));
+  // S. T. è a disposizione e P. D. fa ore eccedenti, ma non hanno ore da recuperare.
+  // Alla 6ª L. B. è sceso a 1 ora da recuperare: tocca a E. M., che ne ha 2.
+  assert.deepEqual(sintesi(r), [
+    [1, "1A", null], [2, "1A", null], [3, "2A", "L. B."], [5, "3A", null], [6, "3A", "E. M."],
+  ]);
+});
+
+test("a disposizione con ore da recuperare: recupera ed è preferito", () => {
+  const dati = datiBase();
+  residui(dati, { d6: 2 });
+  const r = proponi(dati, giornata(["d1"]));
+  // Alla 3ª S. T. (a disposizione, 1 ora rimasta dopo la 2ª) passa davanti a
+  // L. B. in ora buca, che pure ne ha 2.
+  const terza = r.ore.find((o) => o.ora === 3);
+  assert.equal(terza.scelto.nome, "S. T.");
+  assert.equal(terza.scelto.tipo, "recupero");
+  assert.match(terza.scelto.motivo, /a disposizione, 1 ora da recuperare/);
+});
+
+test("chi è già a scuola passa davanti a chi si ferma apposta", () => {
+  const dati = datiBase();
+  residui(dati, { d1: 1, d4: 3 });
+  // L. B. assente alla 4ª (1A): M. R. è in ora buca, A. C. ha finito alla 3ª.
+  const g = giornata([{ docente: "d2", ore: [4] }]);
+  let r = proponi(dati, g);
+  assert.equal(r.ore[0].scelto.nome, "M. R.");
+  assert.deepEqual(r.ore[0].candidati.map((c) => c.nome), ["M. R.", "A. C."]);
+
+  // Mettendo prima le ore da recuperare vince chi ne ha di più.
+  dati.impostazioni.criteri = ["residui", "presenza"];
+  r = proponi(dati, g);
+  assert.equal(r.ore[0].scelto.nome, "A. C.");
+
+  // Senza "si ferma un'ora in più" A. C. non è proponibile.
+  dati.impostazioni.presenza.dopo = false;
+  r = proponi(dati, g);
+  assert.deepEqual(r.ore[0].candidati.map((c) => c.nome), ["M. R."]);
+
+  // Senza ora buca nemmeno M. R.
+  dati.impostazioni.presenza.buca = false;
+  r = proponi(dati, g);
+  assert.equal(r.ore[0].scelto, null);
+});
+
+test("entrare un'ora prima solo se attivato, e va avvisato", () => {
+  const dati = datiBase();
+  // M. R. assente alla 1ª: F. P. (1 ora da recuperare) inizia alla 2ª.
+  residui(dati, { d7: 0 }); // E. M., che pure inizia alla 2ª, fuori gioco
+  const g = giornata([{ docente: "d1", ore: [1] }]);
+  assert.equal(proponi(dati, g).ore[0].scelto, null);
+
+  dati.impostazioni.presenza.prima = true;
+  const scelto = proponi(dati, g).ore[0].scelto;
+  assert.equal(scelto.nome, "F. P.");
+  assert.match(scelto.motivo, /entra un'ora prima: va avvisato/);
+});
+
+test("sostegno: mai, solo con ore da recuperare, come gli altri", () => {
+  const dati = datiEsempio();
+  const g = giornata(["d5", "d6"], { sostegnoLiberi: ["d7"] });
+  const seconda = () => proponi(dati, g).ore.find((o) => o.ora === 2);
+
+  dati.impostazioni.sostegno = "mai";
+  assert.ok(!seconda().candidati.some((c) => c.nome === "E. M."));
+
+  // Senza ore da recuperare ma disponibile a ore eccedenti.
+  residui(dati, { d7: 0 });
+  dati.docenti.find((d) => d.id === "d7").eccedenti = true;
+  dati.impostazioni.sostegno = "residui";
+  assert.ok(!seconda().candidati.some((c) => c.nome === "E. M."));
+
+  dati.impostazioni.sostegno = "come-altri";
+  const em = seconda().candidati.find((c) => c.nome === "E. M.");
+  assert.equal(em.tipo, "eccedente");
+});
+
+test("i dati della prima versione mantengono il comportamento di allora", () => {
+  const dati = normalizzaDati({
+    impostazioni: { oraDopo: false, criteri: ["disposizione", "residui"] },
+    docenti: [],
+  });
+  assert.deepEqual(dati.impostazioni.ammessi, { residui: true, disposizione: true, eccedenti: true });
+  assert.equal(dati.impostazioni.presenza.dopo, false);
+  assert.equal("oraDopo" in dati.impostazioni, false);
+  assert.deepEqual(dati.impostazioni.criteri, ["presenza", "disposizione", "residui"]);
 });

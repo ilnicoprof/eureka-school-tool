@@ -60,33 +60,50 @@ sostituzioni dallo storico e restituisce le ore di recupero.
 
 ## Come sceglie
 
-**Chi può sostituire** in una data ora:
+Le regole si scelgono in **Impostazioni e backup**, con opzioni da spuntare. Ogni
+proposta riporta il motivo in una frase, così si vede quale regola l'ha decisa.
 
-- non è assente e in quell'ora non ha lezione;
-- è a scuola: è a disposizione, oppure è in un'ora buca (ha ore prima e dopo),
-  oppure ha appena finito e può fermarsi un'ora in più (disattivabile). Non si
-  propone di entrare prima, perché andrebbe chiesto il giorno precedente;
-- è tenuto o disponibile a farlo: è a disposizione, oppure ha ore da recuperare,
-  oppure ha dato la disponibilità per le ore eccedenti;
-- non ha già raggiunto il massimo di sostituzioni del giorno (2 se non si cambia);
-- **se è di sostegno**, solo se ha ore da recuperare e in quell'ora non è in
-  classe. Se l'alunno seguito è assente, il docente di sostegno conta come libero.
+**Chi può essere proposto.** Mai chi è assente o in quell'ora è in un'altra classe.
+Tra gli altri, chi ha almeno uno dei *titoli* spuntati:
+
+- ha ore da recuperare (permessi brevi): **attivo di base**;
+- è a disposizione in quell'ora, anche senza ore da recuperare;
+- ha dato la disponibilità a ore eccedenti (a pagamento).
+
+**Dove si trova in quell'ora.** Chi è a disposizione è sempre a scuola. Per gli altri:
+
+- in ora buca, cioè con lezione prima e dopo: è già a scuola (attivo di base);
+- ha appena finito e si può fermare un'ora in più (attivo di base);
+- entrerebbe un'ora prima del suo orario: **spento di base**, perché va avvisato,
+  di solito il giorno prima. Se lo si attiva, la proposta lo segnala con "va avvisato".
+
+Chi in quell'ora non è a scuola (giorno libero, ore lontane dal suo orario) non si
+propone mai.
+
+**Docenti di sostegno**: solo se hanno ore da recuperare (di base), mai, oppure con
+gli stessi titoli degli altri. Se l'alunno seguito è assente, il docente si segna
+come libero nella scheda Giornata.
+
+**Massimo di sostituzioni** per docente nello stesso giorno: 2 di base, 0 = nessun limite.
 
 Il docente di una classe fuori sede che resta a scuola conta come a disposizione.
 Le ore di sostegno di un docente assente non si coprono: in classe c'è il docente
 curricolare.
 
-**In che ordine**, se non si cambia nelle impostazioni:
+**In che ordine.** Tra chi può essere proposto, di base:
 
-1. a disposizione in quell'ora;
-2. con ore da recuperare, prima chi ne ha di più;
-3. insegna in quella classe;
-4. insegna la stessa disciplina dell'assente;
-5. ha fatto meno sostituzioni nel mese;
+1. già a scuola (ora buca), prima di chi si ferma o deve entrare apposta;
+2. a disposizione in quell'ora;
+3. con ore da recuperare, prima chi ne ha di più;
+4. insegna in quella classe;
+5. insegna la stessa disciplina dell'assente;
+6. ha fatto meno sostituzioni nel mese;
 
 per ultimo l'ordine alfabetico. Si guarda il primo criterio, a parità il secondo, e
 così via. L'ordine si cambia con le frecce, e un criterio si può disattivare. Così
 lo si adegua a quanto deliberato dal Collegio.
+
+Se manca una regola che nella vostra scuola serve, si aggiunge come nuova opzione.
 
 ## Storico
 

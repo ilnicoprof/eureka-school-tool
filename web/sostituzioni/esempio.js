@@ -18,6 +18,8 @@ const DOCENTI = [
 
 export function datiEsempio() {
   const impostazioni = impostazioniPredefinite();
+  // Nell'esempio sono attivi tutti i titoli, così si vedono tutti i casi.
+  impostazioni.ammessi = { residui: true, disposizione: true, eccedenti: true };
   const docenti = DOCENTI.map((d, i) => {
     const ore = d.giorno.split(" ").map((v) => (v === "-" ? "" : v));
     const orario = {};
