@@ -270,3 +270,7 @@ poteva mescolare file vecchi e nuovi, rompendo la pagina. Nel repository script 
 fogli di stile sono richiamati con `?v=__VERSIONE__`; il workflow *Pagine web*,
 prima di pubblicare, mette al suo posto il codice del commit. In locale il
 segnaposto resta com'è e tutto funziona lo stesso.
+
+Il workflow pubblica in due fasi (*prepara* e *pubblica*), come nel modello di
+GitHub: con una sola, la pubblicazione ogni tanto cercava la cartella caricata
+prima che GitHub l'avesse registrata, e falliva.

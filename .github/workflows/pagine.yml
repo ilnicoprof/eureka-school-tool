@@ -22,12 +22,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  pubblica:
+  # Due fasi, come nel modello di GitHub: prima si prepara e si carica la cartella,
+  # poi la si pubblica. Con un solo passo la pubblicazione a volte cercava il
+  # pacchetto mezzo secondo dopo il caricamento, quando GitHub non l'aveva ancora
+  # registrato ("No artifacts named github-pages were found").
+  prepara:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    environment:
-      name: github-pages
-      url: ${{ steps.pubblicazione.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/configure-pages@v5
@@ -39,5 +40,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
+
+  pubblica:
+    needs: prepara
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.pubblicazione.outputs.page_url }}
+    steps:
       - id: pubblicazione
         uses: actions/deploy-pages@v4
