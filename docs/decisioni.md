@@ -190,3 +190,13 @@ pieni). I caratteri (Baloo 2, Nunito, Patrick Hand, licenza OFL) sono in
 `web/comune/font/` invece di essere caricati da Google Fonts: la pagina non fa
 richieste a siti esterni, né per regola del progetto né per non far sapere a terzi
 chi la apre.
+
+## Sostituzioni: ore da recuperare in minuti
+
+Le ore di lezione non durano tutte uguali (55 o 65 minuti), quindi le ore da
+recuperare si tengono in minuti e ogni ora dell'orario ha la sua durata nelle
+impostazioni. Una sostituzione a recupero scala la durata di quell'ora, ma non più
+di quanto il docente deve: il saldo non va sotto zero e lo storico registra i
+minuti davvero scalati, così l'annullamento li restituisce esatti. A schermo si
+scrive e si legge in ore e minuti (`1:50`); i backup delle versioni precedenti, in
+ore intere, vengono convertiti in minuti all'apertura.

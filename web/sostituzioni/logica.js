@@ -21,10 +21,15 @@
 // (permessi brevi) o corrette a mano. Insieme spiegano ogni ora del saldo
 // (docente.residui). "n" è un numero progressivo che dà l'ordine di registrazione.
 //
+// Dalla versione 3 le ore da recuperare sono in MINUTI: residui, movimenti.minuti
+// e storico.minuti (quanto ha scalato una sostituzione a recupero). Ogni ora di
+// lezione ha la sua durata (impostazioni.durate, es. 55 o 65 minuti) e una
+// sostituzione scala la durata di quell'ora, senza scendere sotto zero.
+//
 // Una cella dell'orario è "" (libero), "D" (a disposizione) oppure il nome della
 // classe. Per un docente di sostegno la classe indica la classe in cui fa sostegno.
 
-export const VERSIONE = 2;
+export const VERSIONE = 3;
 
 export const GIORNI = ["lun", "mar", "mer", "gio", "ven", "sab"];
 
@@ -46,7 +51,7 @@ export const CRITERI = {
     chiave: (c) => (c.disposizione ? 0 : 1),
   },
   residui: {
-    etichetta: "Ha ore da recuperare (prima chi ne ha di più)",
+    etichetta: "Ha ore da recuperare (prima chi ha più minuti)",
     chiave: (c) => -c.residui,
   },
   classe: {
@@ -80,6 +85,8 @@ export function impostazioniPredefinite() {
     // casella in più (es. la classe o il luogo che sorveglia); le proposte di
     // sostituzione per ora non la usano.
     intervalli: [2, 4],
+    // Durata in minuti di ogni ora (1ª, 2ª, ...): è quanto scala un recupero.
+    durate: Array(9).fill(60),
     // Massimo di sostituzioni per docente nella stessa giornata (0 = nessun limite).
     tettoGiornaliero: 2,
     // Chi può essere proposto: basta uno dei titoli attivi.
@@ -113,6 +120,47 @@ export function normalizzaIntervalli(valore, oreGiorno) {
   return [...new Set(lista.map((v) => Math.trunc(Number(v))))]
     .filter((n) => n >= 1 && n < oreGiorno)
     .sort((a, b) => a - b);
+}
+
+// Durata in minuti di un'ora di lezione (60 se non impostata).
+export function durataOra(impostazioni, ora) {
+  return Number(impostazioni?.durate?.[ora - 1]) || 60;
+}
+
+// Minuti scritti come "1:50", "1h50", "1 h 50 min", "50 min", "50'", "1,5"
+// (ore). Un numero semplice sono ore: "2" = 120 minuti. Vuoto = 0.
+export function leggiMinuti(v) {
+  const t = String(v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!t) return 0;
+  let m = t.match(/^(\d+):(\d{1,2})(:\d{1,2})?$/);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  m = t.match(/^(?:(\d+(?:[.,]\d+)?)\s*(?:h|ore|ora|o)\.?)?\s*(?:(\d+)\s*(?:m|min|minuti|')?\.?)?$/);
+  if (m && (m[1] || m[2])) {
+    const ore = m[1] ? Number(m[1].replace(",", ".")) : 0;
+    // "50 min" o "50'": minuti; "1h50": minuti dopo le ore; un numero da solo: ore.
+    const soloNumero = !m[1] && !/[a-z']/.test(t);
+    if (soloNumero) return Math.max(0, Math.round(Number(m[2]) * 60));
+    return Math.max(0, Math.round(ore * 60 + (m[2] ? Number(m[2]) : 0)));
+  }
+  const n = Number(t.replace(",", "."));
+  return Number.isFinite(n) ? Math.max(0, Math.round(n * 60)) : 0;
+}
+
+// "1 h 50 min", "55 min", "2 h", "0". Con segno se richiesto: "+55 min", "−1 h".
+export function formattaMinuti(minuti, segno = false) {
+  const m = Math.round(Number(minuti) || 0);
+  const a = Math.abs(m);
+  const h = Math.floor(a / 60), r = a % 60;
+  let testo = h && r ? `${h} h ${r} min` : h ? `${h} h` : r ? `${r} min` : "0";
+  if (segno && m > 0) testo = "+" + testo;
+  if (m < 0) testo = "−" + testo;
+  return testo;
+}
+
+// "1:50" per le caselle da compilare e i file CSV.
+export function minutiInOre(minuti) {
+  const m = Math.max(0, Math.round(Number(minuti) || 0));
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 }
 
 export function nomeOra(ora, impostazioni, breve = false) {
@@ -247,19 +295,15 @@ export function interpretaElenco(testo) {
   const righe = leggiTabella(testo);
   if (righe.length && INTESTAZIONE.test(righe[0][0])) righe.shift();
   return righe.filter((r) => r[0]).map(([nome, disciplina = "", ore = ""]) => ({
-    nome, disciplina, residui: numeroOre(ore), sostegno: /sostegno/i.test(disciplina),
+    nome, disciplina, residui: leggiMinuti(ore), sostegno: /sostegno/i.test(disciplina),
   }));
-}
-
-function numeroOre(v) {
-  return Math.max(0, Math.round(Number(String(v ?? "").replace(",", ".")) || 0));
 }
 
 // Legge le ore da recuperare: una riga per docente, "nome · ore".
 export function interpretaResidui(testo) {
   const righe = leggiTabella(testo);
   if (righe.length && INTESTAZIONE.test(righe[0][0])) righe.shift();
-  return righe.filter((r) => r[0]).map(([nome, ore = ""]) => ({ nome, residui: numeroOre(ore) }));
+  return righe.filter((r) => r[0]).map(([nome, ore = ""]) => ({ nome, residui: leggiMinuti(ore) }));
 }
 
 const NOMI_COLONNA = { lun: "Lun", mar: "Mar", mer: "Mer", gio: "Gio", ven: "Ven", sab: "Sab" };
@@ -435,7 +479,7 @@ export function applicaResidui(dati, importati, data, causale = "ore da recupera
   for (const imp of importati) {
     const d = trovaPerNome(nuovi, imp.nome);
     if (!d) { sconosciuti.push(imp.nome); continue; }
-    nuovi = registraMovimento(nuovi, { docente: d.id, ore: imp.residui - d.residui, data, causale }).dati;
+    nuovi = registraMovimento(nuovi, { docente: d.id, minuti: imp.residui - d.residui, data, causale }).dati;
     aggiornati.push(d.nome);
   }
   return { dati: nuovi, aggiornati, sconosciuti };
@@ -469,8 +513,8 @@ export function modelloOrario(dati) {
 }
 
 export function modelloResidui(dati) {
-  return [["Docente", "Ore da recuperare"],
-    ...[...dati.docenti].sort((a, b) => confrontaTesto(a.nome, b.nome)).map((d) => [d.nome, d.residui])];
+  return [["Docente", "Ore da recuperare (ore:minuti)"],
+    ...[...dati.docenti].sort((a, b) => confrontaTesto(a.nome, b.nome)).map((d) => [d.nome, minutiInOre(d.residui)])];
 }
 
 // Aggiunge i docenti di un elenco, saltando quelli già presenti con lo stesso
@@ -488,7 +532,7 @@ export function aggiungiDocenti(dati, elenco, data, causale = "situazione inizia
     d.sostegno = Boolean(voce.sostegno);
     nuovi.docenti.push(d);
     if (voce.residui > 0) {
-      nuovi = registraMovimento(nuovi, { docente: d.id, ore: voce.residui, data, causale }).dati;
+      nuovi = registraMovimento(nuovi, { docente: d.id, minuti: voce.residui, data, causale }).dati;
     }
     aggiunti.push(voce.nome);
   }
@@ -509,6 +553,9 @@ export function normalizzaDati(grezzi) {
   imp.oraMensa = Math.trunc(Number(imp.oraMensa) || 0);
   if (imp.oraMensa < 0 || imp.oraMensa > imp.oreGiorno) imp.oraMensa = 0;
   imp.intervalli = normalizzaIntervalli(imp.intervalli, imp.oreGiorno);
+  const durate = Array.isArray(imp.durate) ? imp.durate : [];
+  imp.durate = Array.from({ length: imp.oreGiorno }, (_, k) =>
+    Math.min(240, Math.max(1, Math.round(Number(durate[k]) || 60))));
   const vecchie = grezzi.impostazioni || {};
   imp.ammessi = { ...base.impostazioni.ammessi, ...(vecchie.ammessi || {}) };
   imp.presenza = { ...base.impostazioni.presenza, ...(vecchie.presenza || {}) };
@@ -525,6 +572,10 @@ export function normalizzaDati(grezzi) {
   imp.stampaAssente = Boolean(imp.stampaAssente);
   imp.criteri = (imp.criteri || []).filter((c, i, a) => c in CRITERI && a.indexOf(c) === i);
 
+  // Fino alla versione 2 le ore da recuperare erano ore intere: diventano minuti.
+  const inOre = !(Number(grezzi.versione) >= 3);
+  const perMinuti = inOre ? 60 : 1;
+
   const docenti = grezzi.docenti.map((d, i) => {
     const orario = {}, intervalli = {};
     for (const g of GIORNI) {
@@ -539,7 +590,7 @@ export function normalizzaDati(grezzi) {
       disciplina: String(d.disciplina || "").trim(),
       sostegno: Boolean(d.sostegno),
       eccedenti: Boolean(d.eccedenti),
-      residui: Math.max(0, Math.round(Number(d.residui) || 0)),
+      residui: Math.max(0, Math.round((Number(d.residui) || 0) * perMinuti)),
       orario, intervalli,
     };
   });
@@ -549,8 +600,14 @@ export function normalizzaDati(grezzi) {
     versione: VERSIONE,
     impostazioni: imp,
     docenti,
-    storico: Array.isArray(grezzi.storico) ? grezzi.storico : [],
-    movimenti: Array.isArray(grezzi.movimenti) ? grezzi.movimenti : [],
+    storico: (Array.isArray(grezzi.storico) ? grezzi.storico : []).map((s) => {
+      if (s.tipo !== "recupero") return { ...s, minuti: 0 };
+      return { ...s, minuti: Math.round(Number(s.minuti ?? (inOre ? 60 : 0)) || 0) };
+    }),
+    movimenti: (Array.isArray(grezzi.movimenti) ? grezzi.movimenti : []).map((m) => {
+      const { ore, ...resto } = m;
+      return { ...resto, minuti: Math.round(Number(m.minuti ?? (Number(ore) || 0) * 60) || 0) };
+    }),
     giornata,
     ultimoBackup: grezzi.ultimoBackup || null,
   };
@@ -665,7 +722,9 @@ export function proponi(dati, giornata) {
       occupati.add(`${scelto.id}|${s.ora}`);
       conta(nelGiorno, scelto.id);
       conta(nelMese, scelto.id);
-      if (scelto.tipo === "recupero") residui.set(scelto.id, residui.get(scelto.id) - 1);
+      if (scelto.tipo === "recupero") {
+        residui.set(scelto.id, Math.max(0, residui.get(scelto.id) - durataOra(imp, s.ora)));
+      }
     }
   }
 
@@ -767,7 +826,7 @@ function candidati(dati, giorno, scoperta, stato) {
 function etichette(c, classe) {
   const e = [];
   const aggiungi = (testo, genere) => e.push({ testo, genere });
-  if (c.residui > 0) aggiungi(c.residui === 1 ? "1 ora da recuperare" : `${c.residui} ore da recuperare`, "titolo");
+  if (c.residui > 0) aggiungi(`${formattaMinuti(c.residui)} da recuperare`, "titolo");
   if (c.disposizione) aggiungi("a disposizione", "titolo");
   if (c.tipo === "eccedente") aggiungi("ore eccedenti", "titolo");
   if (c.nota) aggiungi(c.nota, c.presenza === "scuola" ? "scuola" : c.presenza);
@@ -799,14 +858,17 @@ export function conferma(dati, giornata, risultato, chiavi = null) {
   for (const o of risultato.ore) {
     if (o.confermata || !o.scelto) continue;
     if (chiavi && !chiavi.includes(o.chiave)) continue;
+    const d = perId.get(o.scelto.id);
+    // Si scala la durata dell'ora, ma non più di quanto il docente deve recuperare.
+    const minuti = o.scelto.tipo === "recupero" && d
+      ? Math.min(d.residui, durataOra(nuovi.impostazioni, o.ora)) : 0;
+    if (d) d.residui -= minuti;
     nuovi.storico.push({
       n: n++, data: giornata.data, ora: o.ora, classe: o.classe,
       assente: o.assente, nomeAssente: o.nomeAssente,
       sostituto: o.scelto.id, nomeSostituto: o.scelto.nome,
-      tipo: o.scelto.tipo,
+      tipo: o.scelto.tipo, minuti,
     });
-    const d = perId.get(o.scelto.id);
-    if (o.scelto.tipo === "recupero" && d) d.residui = Math.max(0, d.residui - 1);
     registrate++;
   }
   nuovi.storico.sort((a, b) => a.data.localeCompare(b.data) || a.ora - b.ora);
@@ -819,7 +881,7 @@ function annullaVoci(dati, filtro) {
   const tolte = nuovi.storico.filter(filtro);
   for (const s of tolte) {
     const d = perId.get(s.sostituto);
-    if (s.tipo === "recupero" && d) d.residui += 1;
+    if (s.tipo === "recupero" && d) d.residui += Number(s.minuti) || 0;
   }
   nuovi.storico = nuovi.storico.filter((s) => !filtro(s));
   return { dati: nuovi, tolte: tolte.length };
@@ -836,23 +898,23 @@ export function annullaSostituzione(dati, data, chiave) {
   return annullaVoci(dati, (s) => s.data === data && chiaveScoperta(s.ora, s.classe, s.assente) === chiave);
 }
 
-// Aggiunge (ore > 0, es. un permesso breve) o toglie (ore < 0, una correzione)
-// ore da recuperare a un docente, lasciando traccia nei movimenti. Il saldo non
-// scende sotto zero: in quel caso si registra solo quanto davvero tolto.
-export function registraMovimento(dati, { docente, ore, data, causale }) {
+// Aggiunge (minuti > 0, es. un permesso breve) o toglie (minuti < 0, una
+// correzione) tempo da recuperare a un docente, lasciando traccia nei movimenti.
+// Il saldo non scende sotto zero: in quel caso si registra solo quanto davvero tolto.
+export function registraMovimento(dati, { docente, minuti, data, causale }) {
   const nuovi = structuredClone(dati);
   nuovi.movimenti ||= [];
   const d = nuovi.docenti.find((x) => x.id === docente);
   if (!d) throw new Error("Docente non trovato.");
-  const effettive = Math.max(-d.residui, Math.round(Number(ore) || 0));
+  const effettive = Math.max(-d.residui, Math.round(Number(minuti) || 0));
   if (effettive !== 0) {
     d.residui += effettive;
     nuovi.movimenti.push({
-      n: prossimoNumero(nuovi), data, docente, nomeDocente: d.nome, ore: effettive,
+      n: prossimoNumero(nuovi), data, docente, nomeDocente: d.nome, minuti: effettive,
       causale: String(causale || "").trim() || (effettive > 0 ? "ore da recuperare" : "correzione"),
     });
   }
-  return { dati: nuovi, ore: effettive };
+  return { dati: nuovi, minuti: effettive };
 }
 
 // Elimina un movimento registrato per errore e ne annulla l'effetto sul saldo.
@@ -861,7 +923,7 @@ export function eliminaMovimento(dati, n) {
   const m = (nuovi.movimenti || []).find((x) => x.n === n);
   if (!m) return { dati: nuovi, eliminato: false };
   const d = nuovi.docenti.find((x) => x.id === m.docente);
-  if (d) d.residui = Math.max(0, d.residui - m.ore);
+  if (d) d.residui = Math.max(0, d.residui - m.minuti);
   nuovi.movimenti = nuovi.movimenti.filter((x) => x !== m);
   return { dati: nuovi, eliminato: true };
 }
@@ -875,17 +937,19 @@ export function registroDocente(dati, id) {
   const voci = [];
   for (const m of dati.movimenti || []) {
     if (m.docente !== id) continue;
-    voci.push({ n: m.n, data: m.data, genere: "movimento", descrizione: m.causale, delta: m.ore });
+    voci.push({ n: m.n, data: m.data, genere: "movimento", descrizione: m.causale, delta: m.minuti });
   }
-  const totali = { disposizione: 0, recupero: 0, eccedente: 0, sostituzioni: 0, aggiunte: 0 };
+  // aggiunte e recuperati sono minuti; gli altri sono numeri di sostituzioni.
+  const totali = { disposizione: 0, recupero: 0, eccedente: 0, sostituzioni: 0, aggiunte: 0, recuperati: 0 };
   for (const s of dati.storico) {
     if (s.sostituto !== id) continue;
     totali[s.tipo] = (totali[s.tipo] || 0) + 1;
     totali.sostituzioni++;
+    totali.recuperati += s.tipo === "recupero" ? Number(s.minuti) || 0 : 0;
     voci.push({
       n: s.n, data: s.data, ora: s.ora, genere: "sostituzione", tipo: s.tipo,
       descrizione: `sostituzione ${nomeOra(s.ora, dati.impostazioni)} in ${s.classe} (per ${s.nomeAssente})`,
-      delta: s.tipo === "recupero" ? -1 : 0,
+      delta: s.tipo === "recupero" ? -(Number(s.minuti) || 0) : 0,
     });
   }
   for (const v of voci) if (v.genere === "movimento" && v.delta > 0) totali.aggiunte += v.delta;
@@ -917,8 +981,10 @@ export function riepilogoMese(dati, mese) {
     if (s.data.slice(0, 7) !== mese) continue;
     const r = righe.get(s.sostituto) || {
       id: s.sostituto, nome: s.nomeSostituto, disposizione: 0, recupero: 0, eccedente: 0, totale: 0,
+      minuti: 0, // minuti recuperati
     };
     r[s.tipo] = (r[s.tipo] || 0) + 1;
+    r.minuti += s.tipo === "recupero" ? Number(s.minuti) || 0 : 0;
     r.totale++;
     righe.set(s.sostituto, r);
   }

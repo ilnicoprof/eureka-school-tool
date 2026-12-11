@@ -28,6 +28,9 @@ questo serve il backup.
    mensa. Di partenza sono 9 ore con la mensa alla 7ª: le sei del mattino, la mensa
    e le due del pomeriggio del tempo prolungato. Nei giorni senza rientro le ore in
    più restano vuote. Con 0 come ora della mensa non c'è mensa.
+   *Durata di ogni ora, in minuti*: per esempio 55 o 65. È quanto scala una
+   sostituzione fatta a recupero (vedi sotto). Di partenza tutte 60: vanno messe
+   quelle della scuola.
    *Intervallo dopo le ore* (di partenza `2, 4`) aggiunge all'orario di ogni docente
    una riga *intervallo* dove scrivere la classe o il luogo che sorveglia. Per ora è
    solo un promemoria: le proposte di sostituzione non la usano.
@@ -49,7 +52,8 @@ questo serve il backup.
      Nelle caselle la classe; `D`, `Disp` o `Pot` per le ore a disposizione; vuota
      se il docente è libero. Testo dopo la classe (es. `1A LET`) viene ignorato.
      I docenti già presenti vengono aggiornati, gli altri aggiunti.
-   - **Ore da recuperare**: due colonne, **docente · ore**. Il numero diventa il
+   - **Ore da recuperare**: due colonne, **docente · ore**, in ore e minuti: `1:50`,
+     `55 min`, `1 h 50`; un numero da solo sono ore (`2` = due ore). Il valore diventa il
      saldo del docente e la variazione resta nel suo registro. I nomi che non
      corrispondono a nessun docente vengono segnalati.
 
@@ -71,9 +75,11 @@ questo serve il backup.
    ore da recuperare e registro, ma lascia impostazioni e storico; *Ricomincia da
    zero* cancella tutto (si trova anche in **Impostazioni e backup**). Prima
    conviene esportare un backup.
-3. Le **ore da recuperare** si modificano direttamente nell'elenco dei docenti:
-   - **+** registra un permesso breve di un'ora con la data di oggi;
-   - **−**, oppure scrivere il numero, registra una correzione.
+3. Le **ore da recuperare** sono in **ore e minuti** (`1:50` = un'ora e cinquanta
+   minuti) e si modificano direttamente nell'elenco dei docenti:
+   - **+** registra un permesso breve con la data di oggi: la pagina chiede quanti
+     minuti (es. `55` o `65`);
+   - scrivere il nuovo saldo nella casella registra una correzione.
 
    Per un permesso di un altro giorno o con un'altra causale si usa il modulo nel
    **Registro docenti**. In ogni caso la variazione resta nel registro del docente.
@@ -90,7 +96,7 @@ Per vedere come funziona prima di inserire i dati veri: *Carica dati di esempio*
 3. Per ogni ora scoperta compare la **classifica dei candidati**: il primo è la
    proposta, gli altri seguono in ordine. Accanto a ciascuno ci sono le
    motivazioni in etichette colorate:
-   - verde, perché può sostituire: "2 ore da recuperare", "a disposizione", "ore eccedenti";
+   - verde, perché può sostituire: "1 h 50 min da recuperare", "a disposizione", "ore eccedenti";
    - blu, è già a scuola: "ora buca";
    - giallo, va trattenuto: "deve fermarsi un'ora in più";
    - rosso, va avvisato: "deve entrare un'ora prima: da avvisare";
@@ -99,8 +105,11 @@ Per vedere come funziona prima di inserire i dati veri: *Carica dati di esempio*
    Per scegliere un altro candidato basta un clic sulla sua riga, e le ore
    successive si ricalcolano. Si può anche lasciare un'ora scoperta di proposito.
 4. Quando il collega **accetta**, si preme "✓ … ha accettato" sotto quell'ora: la
-   sostituzione va nello storico e, se è un recupero, gli viene scalata un'ora.
-   Se poi non può più farla, "annulla" gli restituisce l'ora e la proposta riparte.
+   sostituzione va nello storico e, se è un recupero, gli viene scalata la durata
+   di quell'ora (es. 65 minuti per un'ora da 65). Se gli restano meno minuti di
+   quanti dura l'ora, si scala solo quello che deve e il saldo va a zero. Il
+   pulsante dice già quanto verrà scalato. Se poi non può più farla, "annulla" gli
+   restituisce esattamente i minuti scalati e la proposta riparte.
    Se hanno accettato tutti, c'è un pulsante unico per confermare tutte le ore.
    Se a metà mattina arriva un'altra assenza, la si aggiunge: le ore già
    confermate restano com'erano.
@@ -164,11 +173,11 @@ Per ogni docente: ore ancora da recuperare, ore aggiunte (permessi), ore
 recuperate e sostituzioni fatte in tutto, con la data dell'ultima. Aprendo un
 docente si vedono tutti i movimenti in ordine cronologico, dal più recente:
 
-| Data | Voce | Ore | Saldo |
+| Data | Voce | Variazione | Saldo |
 |---|---|---|---|
-| 11/12 | sostituzione 3ª ora in 2A (per M. R.), recupero ore | −1 | 3 |
-| 09/12 | permesso breve | +2 | 4 |
-| 20/11 | permesso breve | +2 | 2 |
+| 11/12 | sostituzione 3ª ora in 2A (per M. R.), recupero ore | −1 h 5 min | 1 h 45 min |
+| 09/12 | permesso breve | +55 min | 2 h 50 min |
+| 20/11 | permesso breve | +1 h 55 min | 1 h 55 min |
 
 Il saldo è quello dopo ciascuna voce. Un movimento inserito per errore si elimina
 con ✕ e il saldo si corregge; una sostituzione si annulla dalla scheda Giornata di

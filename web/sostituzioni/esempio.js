@@ -8,12 +8,12 @@ import { GIORNI, impostazioniPredefinite, giornataVuota, oggi } from "./logica.j
 // il giovedì c'è il rientro: mensa (7ª ora) e due ore di pomeriggio (8ª e 9ª).
 const DOCENTI = [
   { nome: "M. R.", disciplina: "Lettere", residui: 0, giorno: "1A 1A 2A - 3A 3A", rientro: "1A 1A 1A" },
-  { nome: "L. B.", disciplina: "Matematica e scienze", residui: 2, giorno: "2A 3A - 1A 1B -" },
+  { nome: "L. B.", disciplina: "Matematica e scienze", residui: 120, giorno: "2A 3A - 1A 1B -" },
   { nome: "G. V.", disciplina: "Inglese", residui: 0, giorno: "3A - 1A 2A - 2B", rientro: "2B - 2B" },
   { nome: "A. C.", disciplina: "Tecnologia", residui: 0, giorno: "1B 2B 3B - - -" },
-  { nome: "F. P.", disciplina: "Arte e immagine", residui: 1, giorno: "- 1B 2B 3B 2A -", rientro: "- 2B -" },
+  { nome: "F. P.", disciplina: "Arte e immagine", residui: 60, giorno: "- 1B 2B 3B 2A -", rientro: "- 2B -" },
   { nome: "S. T.", disciplina: "Lettere", residui: 0, giorno: "2B D D 1B D 1A", rientro: "- - 1A" },
-  { nome: "E. M.", disciplina: "Sostegno", residui: 2, sostegno: true, giorno: "- 2B 2B 3B 3B -" },
+  { nome: "E. M.", disciplina: "Sostegno", residui: 120, sostegno: true, giorno: "- 2B 2B 3B 3B -" },
   { nome: "P. D.", disciplina: "Musica", residui: 0, eccedenti: true, giorno: "3B - 1B 2B - 1B" },
 ];
 
@@ -21,6 +21,8 @@ export function datiEsempio() {
   const impostazioni = impostazioniPredefinite();
   // Nell'esempio sono attivi tutti i titoli, così si vedono tutti i casi.
   impostazioni.ammessi = { residui: true, disposizione: true, eccedenti: true };
+  // Ore da 55 e da 65 minuti, mensa da 60. Le ore da recuperare sono in minuti.
+  impostazioni.durate = [55, 55, 65, 55, 55, 65, 60, 55, 55];
   const docenti = DOCENTI.map((d, i) => {
     const leggi = (t) => t.split(" ").map((v) => (v === "-" ? "" : v));
     const ore = [...leggi(d.giorno), "", "", ""];
@@ -45,12 +47,12 @@ export function datiEsempio() {
     if (d.residui > 0) {
       movimenti.push({
         n: movimenti.length + 1, data: "2026-11-20", docente: d.id, nomeDocente: d.nome,
-        ore: d.residui, causale: "permesso breve",
+        minuti: d.residui, causale: "permesso breve",
       });
     }
   }
   return {
-    versione: 2, impostazioni, docenti, storico: [], movimenti,
+    versione: 3, impostazioni, docenti, storico: [], movimenti,
     giornata: giornataVuota(oggi()), ultimoBackup: null,
   };
 }

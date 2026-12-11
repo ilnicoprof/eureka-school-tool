@@ -10,7 +10,7 @@ import {
   giornataVuota, giornoDaData, nuovoDocente, impostazioniPredefinite,
   annullaSostituzione, registraMovimento, eliminaMovimento, registroDocente, riepilogoDocenti,
   interpretaElenco, aggiungiDocenti, datiVuoti, leggiTabella, cellaImportata,
-  nomeOra, normalizzaIntervalli, interpretaOrario, interpretaResidui, applicaOrario, applicaResidui, modelloOrario, modelloResidui,
+  nomeOra, normalizzaIntervalli, leggiMinuti, formattaMinuti, minutiInOre, interpretaOrario, interpretaResidui, applicaOrario, applicaResidui, modelloOrario, modelloResidui,
 } from "../../web/sostituzioni/logica.js";
 import { datiEsempio as esempioCompleto } from "../../web/sostituzioni/esempio.js";
 
@@ -19,6 +19,9 @@ import { datiEsempio as esempioCompleto } from "../../web/sostituzioni/esempio.j
 function datiEsempio() {
   const dati = esempioCompleto();
   dati.impostazioni.presenza.prima = false;
+  // Ore da 60 minuti, così i conti dei test restano semplici; le durate
+  // diverse si provano a parte.
+  dati.impostazioni.durate = Array(9).fill(60);
   return dati;
 }
 
@@ -123,7 +126,7 @@ test("una scelta fatta a mano viene rispettata e il resto si adegua", () => {
   const sesta = r.ore.find((o) => o.ora === 6);
   assert.equal(sesta.scelto.nome, "E. M.");
   const lb = sesta.candidati.find((c) => c.nome === "L. B.");
-  assert.match(lb.motivo, /1 ora da recuperare/);
+  assert.match(lb.motivo, /1 h da recuperare/);
 });
 
 test("un'ora si può lasciare scoperta di proposito", () => {
@@ -162,8 +165,8 @@ test("conferma: storico, residui scalati e ore già confermate", () => {
   const { dati: nuovi, registrate } = conferma(dati, g, proponi(dati, g));
   assert.equal(registrate, 4);
   assert.equal(nuovi.storico.length, 4);
-  assert.equal(nuovi.docenti.find((d) => d.id === "d2").residui, 1);
-  assert.equal(dati.docenti.find((d) => d.id === "d2").residui, 2, "i dati originali non cambiano");
+  assert.equal(nuovi.docenti.find((d) => d.id === "d2").residui, 60);
+  assert.equal(dati.docenti.find((d) => d.id === "d2").residui, 120, "i dati originali non cambiano");
 
   // Riproponendo, le ore confermate restano tali e non si contano due volte.
   const r = proponi(nuovi, g);
@@ -179,7 +182,7 @@ test("conferma: storico, residui scalati e ore già confermate", () => {
 
 test("equità: a parità vince chi ha fatto meno sostituzioni nel mese", () => {
   const dati = datiEsempio();
-  dati.docenti.find((d) => d.id === "d2").residui = 1; // pari con F. P.
+  dati.docenti.find((d) => d.id === "d2").residui = 60; // pari con F. P.
   dati.docenti.find((d) => d.id === "d7").residui = 0; // E. M. fuori gioco
   dati.docenti.find((d) => d.id === "d1").orario.ven[5] = "2B"; // classe che nessuno dei due ha
   dati.storico.push({
@@ -197,7 +200,7 @@ test("annullare una giornata restituisce le ore di recupero", () => {
   const { dati: annullati, tolte } = annullaGiornata(confermati, VENERDI);
   assert.equal(tolte, 4);
   assert.equal(annullati.storico.length, 0);
-  assert.equal(annullati.docenti.find((d) => d.id === "d2").residui, 2);
+  assert.equal(annullati.docenti.find((d) => d.id === "d2").residui, 120);
 });
 
 test("riepilogo del mese per docente", () => {
@@ -206,7 +209,7 @@ test("riepilogo del mese per docente", () => {
   const { dati: nuovi } = conferma(dati, g, proponi(dati, g));
   const righe = riepilogoMese(nuovi, "2026-12");
   assert.deepEqual(righe[0], {
-    id: "d6", nome: "S. T.", disposizione: 2, recupero: 0, eccedente: 0, totale: 2,
+    id: "d6", nome: "S. T.", disposizione: 2, recupero: 0, eccedente: 0, totale: 2, minuti: 0,
   });
   assert.deepEqual(riepilogoMese(nuovi, "2026-11"), []);
 });
@@ -225,7 +228,7 @@ test("normalizzazione di un backup", () => {
   });
   assert.deepEqual(dati.impostazioni.criteri, ["residui"]);
   assert.equal(dati.docenti[0].nome, "A. B.");
-  assert.equal(dati.docenti[0].residui, 3);
+  assert.equal(dati.docenti[0].residui, 180, "senza versione: erano ore, diventano minuti");
   assert.deepEqual(dati.docenti[0].orario.lun, ["2B", "D", "", "", ""]);
 });
 
@@ -248,7 +251,7 @@ function datiBase() {
   return dati;
 }
 const residui = (dati, valori) => {
-  for (const [id, n] of Object.entries(valori)) dati.docenti.find((d) => d.id === id).residui = n;
+  for (const [id, n] of Object.entries(valori)) dati.docenti.find((d) => d.id === id).residui = n * 60;
 };
 
 test("regola base: solo chi ha ore da recuperare", () => {
@@ -269,7 +272,7 @@ test("a parità di ore da recuperare passa chi è a disposizione", () => {
   const terza = r.ore.find((o) => o.ora === 3);
   assert.equal(terza.scelto.nome, "S. T.");
   assert.equal(terza.scelto.tipo, "recupero");
-  assert.match(terza.scelto.motivo, /2 ore da recuperare, a disposizione/);
+  assert.match(terza.scelto.motivo, /2 h da recuperare, a disposizione/);
 
   // Con più ore da recuperare, invece, L. B. passa davanti.
   residui(dati, { d6: 2 });
@@ -378,7 +381,7 @@ test("conferma di una sola sostituzione quando il docente accetta", () => {
   const { dati: nuovi, registrate } = conferma(dati, g, r, [terza.chiave]);
   assert.equal(registrate, 1);
   assert.equal(nuovi.storico.length, 1);
-  assert.equal(nuovi.docenti.find((d) => d.id === "d2").residui, 1);
+  assert.equal(nuovi.docenti.find((d) => d.id === "d2").residui, 60);
 
   // Le altre ore restano da confermare; quella accettata non si ripropone.
   const dopo = proponi(nuovi, g);
@@ -393,42 +396,43 @@ test("annullare una sola sostituzione restituisce l'ora", () => {
   const { dati: nuovi, tolte } = annullaSostituzione(confermati, VENERDI, "3|2A|d1");
   assert.equal(tolte, 1);
   assert.equal(nuovi.storico.length, confermati.storico.length - 1);
-  assert.equal(nuovi.docenti.find((d) => d.id === "d2").residui, 2);
+  assert.equal(nuovi.docenti.find((d) => d.id === "d2").residui, 120);
 });
 
 test("movimenti: ore aggiunte, corrette ed eliminate", () => {
   let dati = datiEsempio();
-  ({ dati } = registraMovimento(dati, { docente: "d3", ore: 2, data: "2026-12-01", causale: "permesso breve" }));
-  assert.equal(dati.docenti.find((d) => d.id === "d3").residui, 2);
+  ({ dati } = registraMovimento(dati, { docente: "d3", minuti: 110, data: "2026-12-01", causale: "permesso breve" }));
+  assert.equal(dati.docenti.find((d) => d.id === "d3").residui, 110);
 
   // Il saldo non va sotto zero: si toglie solo quanto c'è.
   let tolte;
-  ({ dati, ore: tolte } = registraMovimento(dati, { docente: "d3", ore: -5, data: "2026-12-02", causale: "" }));
-  assert.equal(tolte, -2);
+  ({ dati, minuti: tolte } = registraMovimento(dati, { docente: "d3", minuti: -300, data: "2026-12-02", causale: "" }));
+  assert.equal(tolte, -110);
   assert.equal(dati.docenti.find((d) => d.id === "d3").residui, 0);
   assert.equal(dati.movimenti.at(-1).causale, "correzione");
 
   const n = dati.movimenti.at(-1).n;
   ({ dati } = eliminaMovimento(dati, n));
-  assert.equal(dati.docenti.find((d) => d.id === "d3").residui, 2);
+  assert.equal(dati.docenti.find((d) => d.id === "d3").residui, 110);
 });
 
 test("registro del docente con saldo dopo ogni voce", () => {
   let dati = datiEsempio(); // L. B.: permesso breve di 2 ore il 20/11
   const g = giornata(["d1"]);
   ({ dati } = conferma(dati, g, proponi(dati, g)));
-  ({ dati } = registraMovimento(dati, { docente: "d2", ore: 1, data: VENERDI, causale: "permesso breve" }));
+  ({ dati } = registraMovimento(dati, { docente: "d2", minuti: 55, data: VENERDI, causale: "permesso breve" }));
 
   const reg = registroDocente(dati, "d2");
-  assert.equal(reg.residui, 2);
+  assert.equal(reg.residui, 115);
   assert.deepEqual(reg.voci.map((v) => [v.data, v.delta, v.saldo]), [
-    [VENERDI, 1, 2],       // permesso registrato dopo la sostituzione
-    [VENERDI, -1, 1],      // 3ª ora in 2A, recupero
-    ["2026-11-20", 2, 2],  // permesso breve iniziale
+    [VENERDI, 55, 115],       // permesso registrato dopo la sostituzione
+    [VENERDI, -60, 60],       // 3ª ora in 2A, recupero
+    ["2026-11-20", 120, 120], // permesso breve iniziale
   ]);
   assert.match(reg.voci[1].descrizione, /3ª ora in 2A \(per M\. R\.\)/);
   assert.equal(reg.totali.recupero, 1);
-  assert.equal(reg.totali.aggiunte, 3);
+  assert.equal(reg.totali.recuperati, 60);
+  assert.equal(reg.totali.aggiunte, 175);
 });
 
 test("riepilogo di tutti i docenti", () => {
@@ -455,9 +459,9 @@ test("elenco copiato da Excel con intestazione e colonne", () => {
   const testo = "Docente\tDisciplina\tOre da recuperare\r\n" +
     "A. B.\tLettere\t2\r\nC. D.\tSostegno\t\r\nE. F.\tInglese\t1,0\r\n";
   assert.deepEqual(interpretaElenco(testo), [
-    { nome: "A. B.", disciplina: "Lettere", residui: 2, sostegno: false },
+    { nome: "A. B.", disciplina: "Lettere", residui: 120, sostegno: false },
     { nome: "C. D.", disciplina: "Sostegno", residui: 0, sostegno: true },
-    { nome: "E. F.", disciplina: "Inglese", residui: 1, sostegno: false },
+    { nome: "E. F.", disciplina: "Inglese", residui: 60, sostegno: false },
   ]);
 });
 
@@ -476,10 +480,10 @@ test("aggiunta dei docenti: doppioni saltati, ore iniziali nel registro", () => 
   assert.deepEqual(esito.saltati, ["a. b."]);
   dati = esito.dati;
   assert.deepEqual(dati.docenti.map((d) => [d.id, d.nome, d.residui]), [
-    ["d1", "A. B.", 2], ["d2", "C. D.", 0], ["d3", "E. F.", 0],
+    ["d1", "A. B.", 120], ["d2", "C. D.", 0], ["d3", "E. F.", 0],
   ]);
   const reg = registroDocente(dati, "d1");
-  assert.deepEqual(reg.voci.map((v) => [v.descrizione, v.delta, v.saldo]), [["situazione iniziale", 2, 2]]);
+  assert.deepEqual(reg.voci.map((v) => [v.descrizione, v.delta, v.saldo]), [["situazione iniziale", 120, 120]]);
 });
 
 // ---------------------------------------------------------------------------
@@ -610,13 +614,13 @@ test("applicare l'orario: aggiorna i presenti e aggiunge gli altri", () => {
 
 test("ore da recuperare importate: il saldo diventa quello indicato", () => {
   const dati = datiEsempio(); // L. B. ha 2 ore
-  const elenco = interpretaResidui("Docente\tOre\nL. B.\t5\nG. V.\t1\nX. Y.\t3\n");
+  const elenco = interpretaResidui("Docente\tOre\nL. B.\t5:10\nG. V.\t1\nX. Y.\t3\n");
   const { dati: nuovi, aggiornati, sconosciuti } = applicaResidui(dati, elenco, VENERDI);
   assert.deepEqual(aggiornati, ["L. B.", "G. V."]);
   assert.deepEqual(sconosciuti, ["X. Y."]);
-  assert.equal(nuovi.docenti.find((d) => d.id === "d2").residui, 5);
+  assert.equal(nuovi.docenti.find((d) => d.id === "d2").residui, 310);
   const reg = registroDocente(nuovi, "d2");
-  assert.deepEqual([reg.voci[0].delta, reg.voci[0].saldo], [3, 5]);
+  assert.deepEqual([reg.voci[0].delta, reg.voci[0].saldo], [190, 310]);
 });
 
 test("modelli da compilare, rileggibili dall'importazione", () => {
@@ -631,8 +635,10 @@ test("modelli da compilare, rileggibili dall'importazione", () => {
   const mr = docenti.find((d) => d.nome === "M. R.");
   assert.deepEqual(mr.orario.ven, dati.docenti[0].orario.ven);
 
-  assert.deepEqual(modelloResidui(dati)[0], ["Docente", "Ore da recuperare"]);
-  assert.equal(modelloResidui(dati).find((r) => r[0] === "L. B.")[1], 2);
+  assert.deepEqual(modelloResidui(dati)[0], ["Docente", "Ore da recuperare (ore:minuti)"]);
+  assert.equal(modelloResidui(dati).find((r) => r[0] === "L. B.")[1], "2:00");
+  const riletti = interpretaResidui(modelloResidui(dati).map((r) => r.join(";")).join("\n"));
+  assert.equal(riletti.find((r) => r.nome === "L. B.").residui, 120);
 });
 
 test("nomi come Marco o Luca non sono presi per giorni", () => {
@@ -652,4 +658,57 @@ test("intestazioni dei giorni scritte in vari modi", () => {
   assert.deepEqual(avvisi, []);
   const o = docenti[0].orario;
   assert.deepEqual([o.lun[0], o.lun[1], o.mar[0], o.gio[2], o.ven[5]], ["1A", "1B", "1C", "1D", "1E"]);
+});
+
+// ---------------------------------------------------------------------------
+// Ore da recuperare in minuti
+
+test("minuti scritti in vari modi", () => {
+  const casi = { "": 0, "2": 120, "1:50": 110, "01:50:00": 110, "1h50": 110, "1 h 50 min": 110,
+    "55 min": 55, "55'": 55, "1,5": 90, "1 ora": 60, "2h": 120, "boh": 0 };
+  for (const [testo, minuti] of Object.entries(casi)) assert.equal(leggiMinuti(testo), minuti, testo);
+  assert.equal(formattaMinuti(110), "1 h 50 min");
+  assert.equal(formattaMinuti(55), "55 min");
+  assert.equal(formattaMinuti(120), "2 h");
+  assert.equal(formattaMinuti(-65, true), "−1 h 5 min");
+  assert.equal(formattaMinuti(55, true), "+55 min");
+  assert.equal(minutiInOre(65), "1:05");
+});
+
+test("un recupero scala la durata di quell'ora, senza andare sotto zero", () => {
+  const dati = datiEsempio();
+  dati.impostazioni.durate = [55, 55, 65, 55, 55, 65, 60, 55, 55];
+  dati.docenti.find((d) => d.id === "d2").residui = 100; // L. B.: 1 h 40 min
+  const g = giornata(["d1"]);
+  const r = proponi(dati, g);
+  const terza = r.ore.find((o) => o.ora === 3);
+  assert.equal(terza.scelto.nome, "L. B.");
+  let { dati: nuovi } = conferma(dati, g, r, [terza.chiave]);
+  assert.equal(nuovi.docenti.find((d) => d.id === "d2").residui, 35); // 100 − 65
+  assert.equal(nuovi.storico[0].minuti, 65);
+
+  // Alla 6ª (65 minuti) gli restano 35 minuti: scala solo quelli.
+  const sesta = proponi(nuovi, g).ore.find((o) => o.ora === 6);
+  ({ dati: nuovi } = conferma(nuovi, g, { ore: [{ ...sesta, scelto: sesta.candidati.find((c) => c.nome === "L. B.") }] }));
+  assert.equal(nuovi.docenti.find((d) => d.id === "d2").residui, 0);
+  assert.equal(nuovi.storico.at(-1).minuti, 35);
+
+  // Annullando si restituisce esattamente quanto scalato.
+  const { dati: annullati } = annullaGiornata(nuovi, VENERDI);
+  assert.equal(annullati.docenti.find((d) => d.id === "d2").residui, 100);
+});
+
+test("backup della versione 2: ore intere diventano minuti", () => {
+  const dati = normalizzaDati({
+    versione: 2,
+    docenti: [{ id: "d1", nome: "A. B.", residui: 2 }],
+    storico: [{ n: 1, data: "2026-12-01", ora: 1, classe: "1A", assente: "d9", sostituto: "d1", tipo: "recupero" }],
+    movimenti: [{ n: 2, data: "2026-11-01", docente: "d1", ore: 3, causale: "permesso breve" }],
+  });
+  assert.equal(dati.versione, 3);
+  assert.equal(dati.docenti[0].residui, 120);
+  assert.equal(dati.storico[0].minuti, 60);
+  assert.deepEqual([dati.movimenti[0].minuti, "ore" in dati.movimenti[0]], [180, false]);
+  // Rinormalizzare dati già in minuti non cambia nulla.
+  assert.equal(normalizzaDati(dati).docenti[0].residui, 120);
 });

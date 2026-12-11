@@ -6,7 +6,7 @@ import {
   datiVuoti, giornataVuota, normalizzaDati, normalizzaCella, normalizzaClasse,
   nuovoDocente, giornoDaData, oggi, proponi, conferma, annullaGiornata, riepilogoMese,
   annullaSostituzione, registraMovimento, eliminaMovimento, registroDocente, riepilogoDocenti,
-  nomeOra, normalizzaIntervalli, interpretaElenco, aggiungiDocenti, interpretaOrario, interpretaResidui,
+  nomeOra, normalizzaIntervalli, durataOra, leggiMinuti, formattaMinuti, minutiInOre, interpretaElenco, aggiungiDocenti, interpretaOrario, interpretaResidui,
   applicaOrario, applicaResidui, modelloOrario, modelloResidui,
 } from "./logica.js";
 import { datiEsempio } from "./esempio.js";
@@ -269,7 +269,8 @@ function oraScoperta(o) {
         <label class="lascia"><input type="radio" name="${esc(nome)}" value="" ${scelto === "" ? "checked" : ""}
           data-cambia="scelta" data-chiave="${esc(o.chiave)}"> lascia scoperta</label>
         ${o.scelto ? `<button type="button" data-azione="accetta" data-chiave="${esc(o.chiave)}">
-          ✓ ${esc(o.scelto.nome)} ha accettato${o.scelto.tipo === "recupero" ? ": scala 1 ora" : ""}</button>` : ""}
+          ✓ ${esc(o.scelto.nome)} ha accettato${o.scelto.tipo === "recupero"
+            ? `: scala ${formattaMinuti(Math.min(o.scelto.residui, durataOra(dati.impostazioni, o.ora)))}` : ""}</button>` : ""}
       </div>`
       : `<p class="nota">Nessuno può sostituire secondo le regole impostate.</p>`}
   </div>`;
@@ -307,8 +308,8 @@ function disegnaElencoRegistro() {
           <th>Sostituzioni fatte</th><th>Ultima</th></tr></thead>
         <tbody>${righe.map((r) => `<tr class="${r.id === docenteRegistro ? "aperto" : ""}">
           <td><button type="button" class="link" data-azione="apri-registro" data-docente="${esc(r.id)}">${esc(r.nome)}</button></td>
-          <td><b>${r.residui}</b></td>
-          <td>${r.recupero}</td>
+          <td><b>${formattaMinuti(r.residui)}</b></td>
+          <td>${formattaMinuti(r.recuperati)}</td>
           <td>${r.sostituzioni}</td>
           <td>${r.ultima ? esc(dataBreve(r.ultima)) : "—"}</td>
         </tr>`).join("")}</tbody></table></div>`
@@ -332,9 +333,9 @@ function disegnaDettaglioRegistro() {
     <div class="pannello">
       <h2>Registro di ${esc(d.nome)}</h2>
       <div class="numeri">
-        <div><span>${reg.residui}</span>ore da recuperare</div>
-        <div><span>${t.aggiunte}</span>ore aggiunte (permessi)</div>
-        <div><span>${t.recupero}</span>ore recuperate</div>
+        <div><span>${formattaMinuti(reg.residui)}</span>da recuperare</div>
+        <div><span>${formattaMinuti(t.aggiunte)}</span>aggiunte (permessi)</div>
+        <div><span>${formattaMinuti(t.recuperati)}</span>recuperate in ${t.recupero} ${t.recupero === 1 ? "sostituzione" : "sostituzioni"}</div>
         <div><span>${t.sostituzioni}</span>sostituzioni in tutto</div>
       </div>
       ${t.disposizione || t.eccedente ? `<p class="nota">Di cui ${t.disposizione} a disposizione e
@@ -343,23 +344,25 @@ function disegnaDettaglioRegistro() {
       <form class="movimento" data-azione-form="movimento">
         <h3>Registra ore da recuperare</h3>
         <div class="campi">
-          <label class="campo">Ore <input type="number" name="ore" value="1" required
-            title="Positivo per aggiungere (es. un permesso breve), negativo per togliere"></label>
+          <label class="campo">Operazione <select name="segno">
+            <option value="1">aggiungi</option><option value="-1">togli</option></select></label>
+          <label class="campo">Tempo <input type="text" name="tempo" value="" placeholder="es. 55 min, 1:05" required></label>
           <label class="campo">Data <input type="date" name="data" value="${esc(oggi())}" required></label>
           <label class="campo">Causale <input type="text" name="causale" value="permesso breve"></label>
         </div>
         <button type="submit">Registra</button>
-        <span class="nota">Numero negativo per togliere ore (es. recuperate in altro modo).</span>
+        <span class="nota">Il tempo si scrive in ore e minuti: <b>55 min</b>, <b>1:05</b>, <b>1 h 50</b>.
+          Un numero da solo sono ore. <i>Togli</i> serve per le ore recuperate in altro modo.</span>
       </form>
 
       <h3>Movimenti</h3>
       ${reg.voci.length ? `<div class="tabella-scorre"><table class="elenco registro">
-        <thead><tr><th>Data</th><th>Voce</th><th>Ore</th><th>Saldo</th><th></th></tr></thead>
+        <thead><tr><th>Data</th><th>Voce</th><th>Variazione</th><th>Saldo</th><th></th></tr></thead>
         <tbody>${reg.voci.map((v) => `<tr>
           <td>${esc(dataBreve(v.data))}</td>
           <td>${esc(v.descrizione)}${v.genere === "sostituzione" ? ` <span class="etichetta">${esc(TIPI[v.tipo] || v.tipo)}</span>` : ""}</td>
-          <td class="${v.delta > 0 ? "piu" : v.delta < 0 ? "meno" : ""}">${v.delta > 0 ? "+" + v.delta : v.delta < 0 ? "−" + -v.delta : "—"}</td>
-          <td>${v.saldo}</td>
+          <td class="${v.delta > 0 ? "piu" : v.delta < 0 ? "meno" : ""}">${v.delta ? formattaMinuti(v.delta, true) : "—"}</td>
+          <td>${formattaMinuti(v.saldo)}</td>
           <td>${v.genere === "movimento" ? `<button type="button" class="icona" data-azione="elimina-movimento"
             data-n="${esc(v.n)}" aria-label="Elimina questo movimento">✕</button>` : ""}</td>
         </tr>`).join("")}</tbody></table></div>`
@@ -374,7 +377,7 @@ function disegnaDettaglioRegistro() {
 function righeRegistro(reg) {
   return reg.voci.map((v) => [
     v.data, v.descrizione + (v.genere === "sostituzione" ? ` (${TIPI[v.tipo] || v.tipo})` : ""),
-    v.delta > 0 ? "+" + v.delta : String(v.delta || 0), v.saldo,
+    v.delta ? formattaMinuti(v.delta, true) : "0", formattaMinuti(v.saldo),
   ]);
 }
 
@@ -382,11 +385,11 @@ function stampaRegistro() {
   const reg = registroDocente(dati, docenteRegistro);
   stampaPagina(`
     <h1>Registro delle ore da recuperare: ${esc(reg.nome)}</h1>
-    <p>Situazione al ${esc(dataEstesa(oggi()))}: <b>${reg.residui}</b>
-      ${reg.residui === 1 ? "ora" : "ore"} da recuperare, ${reg.totali.recupero}
-      ${reg.totali.recupero === 1 ? "recuperata" : "recuperate"}, ${reg.totali.sostituzioni}
+    <p>Situazione al ${esc(dataEstesa(oggi()))}: <b>${formattaMinuti(reg.residui)}</b>
+      da recuperare, ${formattaMinuti(reg.totali.recuperati)} recuperate in ${reg.totali.recupero}
+      ${reg.totali.recupero === 1 ? "sostituzione" : "sostituzioni"}, ${reg.totali.sostituzioni}
       ${reg.totali.sostituzioni === 1 ? "sostituzione" : "sostituzioni"} in tutto.</p>
-    <table><thead><tr><th>Data</th><th>Voce</th><th>Ore</th><th>Saldo</th></tr></thead>
+    <table><thead><tr><th>Data</th><th>Voce</th><th>Variazione</th><th>Saldo</th></tr></thead>
       <tbody>${righeRegistro(reg).map((r) => `<tr><td>${esc(dataBreve(r[0]))}</td><td>${esc(r[1])}</td>
         <td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join("")}</tbody></table>`);
 }
@@ -394,7 +397,7 @@ function stampaRegistro() {
 function csvRegistro() {
   const reg = registroDocente(dati, docenteRegistro);
   scaricaCsv(`registro-${reg.nome.replace(/[^\w]+/g, "")}-${oggi()}.csv`,
-    [["Data", "Voce", "Ore", "Saldo"], ...righeRegistro(reg)]);
+    [["Data", "Voce", "Variazione", "Saldo"], ...righeRegistro(reg)]);
 }
 
 // ---------------------------------------------------------------------------
@@ -406,12 +409,11 @@ function disegnaElenco() {
       <td><button type="button" class="link" data-azione="apri-docente" data-docente="${esc(d.id)}">${esc(d.nome)}</button></td>
       <td>${esc(d.disciplina)}${d.sostegno ? ' <span class="etichetta">sostegno</span>' : ""}${d.eccedenti ? ' <span class="etichetta">eccedenti</span>' : ""}</td>
       <td class="residui">
-        <button type="button" class="icona" data-azione="residui" data-docente="${esc(d.id)}" data-delta="-1"
-          title="Toglie un'ora (correzione)" aria-label="Un'ora in meno per ${esc(d.nome)}">−</button>
-        <input type="number" min="0" class="numero-residui" value="${d.residui}" data-cambia="residui-num"
-          data-docente="${esc(d.id)}" aria-label="Ore da recuperare di ${esc(d.nome)}">
-        <button type="button" class="icona" data-azione="residui" data-docente="${esc(d.id)}" data-delta="1"
-          title="Aggiunge un'ora: permesso breve di oggi" aria-label="Permesso breve di un'ora per ${esc(d.nome)}">+</button>
+        <input type="text" class="numero-residui" value="${minutiInOre(d.residui)}" data-cambia="residui-num"
+          data-docente="${esc(d.id)}" aria-label="Ore da recuperare di ${esc(d.nome)}, in ore e minuti"
+          title="${esc(formattaMinuti(d.residui))}">
+        <button type="button" class="icona" data-azione="residui" data-docente="${esc(d.id)}"
+          title="Permesso breve di oggi: chiede quanti minuti" aria-label="Permesso breve per ${esc(d.nome)}">+</button>
       </td>
       <td class="elimina"><button type="button" class="icona pericolo" data-azione="elimina-docente"
         data-docente="${esc(d.id)}" title="Elimina ${esc(d.nome)}" aria-label="Elimina ${esc(d.nome)}">✕</button></td>
@@ -426,9 +428,10 @@ function disegnaElenco() {
       ${dati.docenti.length ? `<table class="elenco">
         <thead><tr><th>Docente</th><th>Disciplina</th><th>Ore da recuperare</th><th><span class="nascosto">Elimina</span></th></tr></thead>
         <tbody>${righe}</tbody></table>
-        <p class="nota">Con <b>+</b> registri un permesso breve di un'ora con la data di oggi; con
-          <b>−</b> o scrivendo il numero fai una correzione. Tutto resta nel Registro docenti, dove
-          puoi anche indicare un'altra data o una causale diversa.</p>
+        <p class="nota">Le ore da recuperare sono in <b>ore:minuti</b> (1:50 = un'ora e cinquanta).
+          Con <b>+</b> registri un permesso breve di oggi indicando i minuti; scrivendo direttamente
+          il saldo fai una correzione. Tutto resta nel Registro docenti, dove puoi anche indicare
+          un'altra data o una causale diversa.</p>
         <div class="azioni">
           <button type="button" class="pericolo" data-azione="elimina-tutti">Elimina tutti i docenti</button>
           <button type="button" class="pericolo" data-azione="cancella-tutto">Ricomincia da zero</button>
@@ -464,10 +467,11 @@ const MODI_IMPORT = {
   },
   residui: {
     titolo: "Ore da recuperare",
-    spiega: `Una riga per docente: <b>nome · ore da recuperare</b>. Il saldo di ciascuno diventa
+    spiega: `Una riga per docente: <b>nome · ore da recuperare</b>, in ore e minuti (<b>1:50</b>,
+      <b>55 min</b>; un numero da solo sono ore). Il saldo di ciascuno diventa
       quello indicato, e la differenza resta nel Registro docenti. I nomi devono essere scritti
       come nell'elenco dei docenti. Il modello contiene i docenti con il saldo attuale.`,
-    esempio: "Docente\tOre da recuperare\nL. B.\t2\nF. P.\t1",
+    esempio: "Docente\tOre da recuperare\nL. B.\t1:50\nF. P.\t0:55",
     bottone: "Aggiorna le ore",
     modello: "modello-residui",
   },
@@ -572,7 +576,7 @@ function disegnaDocente() {
       <div class="campi">
         <label class="campo">Nome <input type="text" data-cambia="campo" data-campo="nome" value="${esc(d.nome)}"></label>
         <label class="campo">Disciplina <input type="text" data-cambia="campo" data-campo="disciplina" value="${esc(d.disciplina)}"></label>
-        <label class="campo">Ore da recuperare <input type="number" min="0" data-cambia="campo" data-campo="residui" value="${d.residui}"></label>
+        <label class="campo">Ore da recuperare (ore:minuti) <input type="text" data-cambia="campo" data-campo="residui" value="${minutiInOre(d.residui)}"></label>
       </div>
       <label class="spunta"><input type="checkbox" data-cambia="campo" data-campo="sostegno" ${d.sostegno ? "checked" : ""}>
         Docente di sostegno <span class="nota">(se e quando proporlo si sceglie nelle impostazioni)</span></label>
@@ -604,7 +608,8 @@ function disegnaStorico() {
         <h2>Riepilogo per docente</h2>
         <table class="elenco"><thead><tr><th>Docente</th><th>A disposizione</th><th>Recupero ore</th>
           <th>Ore eccedenti</th><th>Totale</th></tr></thead><tbody>
-          ${riepilogo.map((r) => `<tr><td>${esc(r.nome)}</td><td>${r.disposizione}</td><td>${r.recupero}</td>
+          ${riepilogo.map((r) => `<tr><td>${esc(r.nome)}</td><td>${r.disposizione}</td>
+            <td>${r.recupero}${r.recupero ? ` <span class="nota">(${formattaMinuti(r.minuti)})</span>` : ""}</td>
             <td>${r.eccedente}</td><td><b>${r.totale}</b></td></tr>`).join("")}
         </tbody></table>
         <h2>Registro</h2>
@@ -618,9 +623,10 @@ function disegnaStorico() {
 }
 
 function csvMese() {
-  const righe = [["Data", "Ora", "Classe", "Sostituto", "Assente", "Tipo"]];
+  const righe = [["Data", "Ora", "Classe", "Sostituto", "Assente", "Tipo", "Minuti recuperati"]];
   for (const s of dati.storico.filter((s) => s.data.slice(0, 7) === meseStorico)) {
-    righe.push([s.data, s.ora, s.classe, s.nomeSostituto, s.nomeAssente, TIPI[s.tipo] || s.tipo]);
+    righe.push([s.data, nomeOra(s.ora, dati.impostazioni, true), s.classe, s.nomeSostituto, s.nomeAssente,
+      TIPI[s.tipo] || s.tipo, s.tipo === "recupero" ? s.minuti : ""]);
   }
   scaricaCsv(`sostituzioni-${meseStorico}.csv`, righe);
 }
@@ -665,6 +671,12 @@ function disegnaImpostazioni() {
       <p class="nota">Contando anche la mensa e il pomeriggio del tempo prolungato (es. 9 ore, mensa
         alla 7ª). Nei giorni senza rientro le ore in più restano vuote e non danno fastidio.
         Ora della mensa 0 = nessuna.</p>
+      <fieldset class="campo durate"><legend>Durata di ogni ora, in minuti</legend>
+        ${Array.from({ length: imp.oreGiorno }, (_, k) => `<label class="durata">${nomeOra(k + 1, imp, true)}
+          <input type="number" min="1" max="240" data-cambia="durata" data-ora="${k + 1}" value="${durataOra(imp, k + 1)}"></label>`).join("")}
+      </fieldset>
+      <p class="nota">È quanto scala una sostituzione fatta a recupero: chi copre un'ora da 65 minuti
+        recupera 65 minuti. Se gliene restano meno, si scala solo quello che deve.</p>
       <label class="campo">Intervallo dopo le ore <input type="text" data-cambia="intervalli"
         value="${esc(imp.intervalli.join(", "))}" placeholder="es. 2, 4"></label>
       <p class="nota">Nell'orario di ogni docente compare una riga <i>intervallo</i>, dove puoi
@@ -829,10 +841,14 @@ const azioni = {
     disegna();
   },
   residui(b) {
-    const delta = Number(b.dataset.delta);
+    const d = docente(b.dataset.docente);
+    const risposta = prompt(`Permesso breve di oggi per ${d.nome}: quanti minuti? (es. 55, 65 oppure 1:50)`, "");
+    if (risposta === null) return;
+    // Qui un numero da solo sono minuti: la domanda li chiede.
+    const minuti = /^\s*\d+\s*$/.test(risposta) ? Number(risposta) : leggiMinuti(risposta);
+    if (!minuti) return;
     dati = registraMovimento(dati, {
-      docente: b.dataset.docente, ore: delta, data: oggi(),
-      causale: delta > 0 ? "permesso breve" : "correzione manuale",
+      docente: d.id, minuti, data: oggi(), causale: "permesso breve",
     }).dati;
     salva(); disegna();
   },
@@ -915,9 +931,9 @@ const modifiche = {
 
   "residui-num"(el) {
     const d = docente(el.dataset.docente);
-    const nuovo = Math.max(0, Math.round(Number(el.value) || 0));
+    const nuovo = leggiMinuti(el.value);
     dati = registraMovimento(dati, {
-      docente: d.id, ore: nuovo - d.residui, data: oggi(), causale: "correzione manuale",
+      docente: d.id, minuti: nuovo - d.residui, data: oggi(), causale: "correzione manuale",
     }).dati;
     salva(); disegna();
   },
@@ -935,11 +951,11 @@ const modifiche = {
     if (el.type === "checkbox") d[campo] = el.checked;
     else if (campo === "residui") {
       // Anche una correzione diretta lascia traccia nel registro.
-      const nuovo = Math.max(0, Math.round(Number(el.value) || 0));
+      const nuovo = leggiMinuti(el.value);
       dati = registraMovimento(dati, {
-        docente: d.id, ore: nuovo - d.residui, data: oggi(), causale: "correzione manuale",
+        docente: d.id, minuti: nuovo - d.residui, data: oggi(), causale: "correzione manuale",
       }).dati;
-      el.value = nuovo;
+      el.value = minutiInOre(nuovo);
       salva();
       disegnaElenco();
       return;
@@ -979,6 +995,12 @@ const modifiche = {
     if (el.type === "checkbox") imp[campo] = el.checked;
     else imp[campo] = Number(el.value) || 0;
     dati = normalizzaDati(dati); // adegua le griglie se cambia il numero di ore
+    salva(); disegna();
+  },
+  durata(el) {
+    const imp = dati.impostazioni;
+    imp.durate[Number(el.dataset.ora) - 1] = Number(el.value) || 60;
+    dati = normalizzaDati(dati);
     salva(); disegna();
   },
   intervalli(el) {
@@ -1031,12 +1053,14 @@ document.addEventListener("submit", (e) => {
   const mov = e.target.closest("[data-azione-form='movimento']");
   if (mov) {
     e.preventDefault();
-    const ore = Math.round(Number(mov.elements.ore.value) || 0);
-    if (!ore || !mov.elements.data.value) return;
+    const minuti = leggiMinuti(mov.elements.tempo.value) * Number(mov.elements.segno.value);
+    if (!minuti || !mov.elements.data.value) return;
     const esito = registraMovimento(dati, {
-      docente: docenteRegistro, ore, data: mov.elements.data.value, causale: mov.elements.causale.value,
+      docente: docenteRegistro, minuti, data: mov.elements.data.value, causale: mov.elements.causale.value,
     });
-    if (esito.ore !== ore) alert(`Il saldo non può scendere sotto zero: tolte ${-esito.ore} ore.`);
+    if (esito.minuti !== minuti) {
+      alert(`Il saldo non può scendere sotto zero: tolti ${formattaMinuti(-esito.minuti)}.`);
+    }
     dati = esito.dati;
     salva(); disegna();
     return;
