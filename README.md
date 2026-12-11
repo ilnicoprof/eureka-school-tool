@@ -10,7 +10,7 @@ propria copia e la configura con l'indirizzo del proprio sito.
 
 | Mini app | Cosa fa | Stato |
 |---|---|---|
-| **Circolari** | avvisa su WhatsApp e/o Telegram appena il sito pubblica una nuova circolare | pronta |
+| **Circolari** | avvisa su Telegram e/o WhatsApp quando il sito pubblica una nuova circolare (controllo ogni ora, 7-18) | pronta |
 | **Sostituzioni** | — | in progettazione |
 
 ## Iniziare in 5 passi

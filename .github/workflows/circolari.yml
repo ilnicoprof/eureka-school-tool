@@ -2,8 +2,12 @@ name: Circolari
 
 on:
   schedule:
-    # Ogni 5 minuti. GitHub non è puntuale: il ritardo reale può essere maggiore.
-    - cron: "*/5 * * * *"
+    # Ogni ora al minuto 7, dalle 5 alle 17 UTC: in Italia 7:07-18:07 con l'ora
+    # solare, 8:07-19:07 con l'ora legale (GitHub usa sempre l'orario UTC).
+    # Il minuto 7 evita l'ora esatta, quando GitHub è più congestionato.
+    # Le circolari uscite la sera arrivano col primo controllo del mattino.
+    # GitHub non è puntuale: ogni esecuzione può partire con qualche minuto di ritardo.
+    - cron: "7 5-17 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
