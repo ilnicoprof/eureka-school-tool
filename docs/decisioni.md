@@ -77,3 +77,126 @@ CallMeBot, gratuito ma gestito da un privato. I dettagli sono in
 
 I nomi dei bot sono pubblici e ricercabili. Meglio evitare il nome della scuola:
 chi lo trovasse potrebbe scambiarlo per un canale ufficiale dell'istituto.
+
+## Sostituzioni: perché una pagina web e non Python su GitHub Actions
+
+Le sostituzioni lavorano su dati personali dei colleghi: assenze (che possono far
+intuire motivi di salute), ore da recuperare, orari. In un repository pubblico non
+possono stare, e un workflow di Actions dovrebbe leggerli da qualche parte su GitHub.
+Inoltre chi organizza le sostituzioni non deve aprire un terminale.
+
+Per questo la mini app è una pagina HTML e JavaScript in `web/sostituzioni/`,
+pubblicata con GitHub Pages: sul sito c'è solo il programma, i dati restano nel
+browser di chi la usa (localStorage) e nel file di backup che esporta. Niente server,
+niente account, niente costi. È un'eccezione voluta alla regola "solo Python":
+le mini app che girano nel browser stanno in `web/<nome>/`, quelle in Python
+restano in `eureka/<nome>/`.
+
+Niente CDN: la pagina non scarica codice da terzi, così nessuno può alterarla e
+funziona anche con una rete scolastica filtrata. Per ora non usa librerie; quando
+servirà leggere l'Excel se ne terrà una copia nel repository.
+
+La logica (`logica.js`) è separata dall'interfaccia (`app.js`) e non tocca la
+pagina: si prova con il test runner di Node, agganciato a `python -m unittest`
+da `tests/test_sostituzioni.py` (saltato se Node manca; sui runner di GitHub c'è).
+
+## Sostituzioni: criteri in ordine di priorità, non punteggi
+
+Con i punteggi pesati ("+3 se insegna nella classe, +2 se ha ore da recuperare")
+una proposta si spiega solo con un numero. Con un ordine di priorità si spiega
+con una frase ("a disposizione, insegna in 2B"), che rimanda a un criterio
+deliberato: è come si decide davvero a scuola e regge a una contestazione.
+L'ordine è modificabile dalla pagina, per seguire il regolamento di ogni istituto.
+
+## Sostituzioni: regole a opzioni, non scritte a mano
+
+Le regole su chi proporre si scelgono con opzioni da spuntare, non scrivendole.
+Una regola libera ("ha ore da recuperare, tranne se...") richiederebbe un piccolo
+linguaggio da imparare, e una regola scritta male darebbe proposte sbagliate senza
+che nessuno se ne accorga. Le opzioni coprono i casi reali e non si possono
+sbagliare; se a una scuola ne serve un'altra, si aggiunge.
+
+Le opzioni sono di tre tipi, più l'ordine di priorità:
+
+- **Titoli**: basta averne uno tra quelli attivi. Di base solo le ore da recuperare
+  (i permessi brevi si restituiscono prioritariamente con supplenze); si possono
+  aggiungere chi è a disposizione e chi accetta ore eccedenti. Chi è libero senza
+  titoli non si propone. Se un docente ne ha più di uno conta il primo tra
+  disposizione, recupero ed eccedenti: un'ora a disposizione non scala i residui,
+  a meno che la disposizione non sia tra i titoli attivi.
+- **Presenza**: chi è già a scuola (ora buca) è distinto da chi dovrebbe fermarsi
+  un'ora in più o entrare un'ora prima. Chi dovrebbe entrare prima sta sempre in
+  fondo alla lista, qualunque sia l'ordine dei criteri, ed è proposto solo se non
+  c'è nessun altro: la mattina stessa di solito non si fa in tempo ad avvisarlo,
+  ma è utile vedere che esiste.
+- **Sostegno**: di base solo con ore da recuperare e se in quell'ora non è in classe.
+  Spostare un docente di sostegno dal suo alunno ha implicazioni delicate.
+- **Tetto giornaliero** (2 di base): evita di caricare sempre le stesse persone,
+  insieme al criterio di equità sul mese.
+
+Nell'ordine di base il primo criterio sono le ore da recuperare, prima chi ne ha
+di più: i residui vanno restituiti entro tempi stretti, e chi ne ha accumulati di
+più ha la precedenza. "Già a scuola" viene subito dopo e decide a parità di
+residui. Chi preferisce non trattenere nessuno se c'è un collega già presente può
+spostarlo in cima, o togliere l'opzione "si ferma un'ora in più".
+
+La pagina mostra per ogni ora la classifica completa dei candidati, non solo il
+primo, ognuno con le motivazioni in etichette colorate: chi decide vede subito
+perché uno precede l'altro e chi andrebbe trattenuto o avvisato.
+
+Le ore sono trattate in ordine: chi copre la 2ª ora ha una sostituzione in più e
+un'ora di recupero in meno quando si valuta la 3ª. Una scelta cambiata a mano
+ricalcola le ore successive.
+
+I dati salvati con la prima versione (dove valevano tutti e tre i titoli) vengono
+convertiti mantenendo quel comportamento.
+
+## Sostituzioni: conferma una per una e registro dei movimenti
+
+Nella realtà i colleghi accettano uno alla volta, non tutti insieme: ogni ora ha
+il suo pulsante "ha accettato", che registra la sostituzione e scala l'ora, e il
+suo "annulla". Così il saldo delle ore da recuperare si aggiorna nel momento
+giusto e non va ricostruito a mano.
+
+Ogni variazione del saldo lascia una traccia: le sostituzioni nello storico, le
+ore aggiunte (permessi) e le correzioni nei movimenti, con data e causale. Il
+registro di un docente le mette in fila con il saldo dopo ciascuna, ricostruito
+all'indietro da quello attuale: torna anche con dati inseriti prima che i
+movimenti esistessero. Le correzioni fatte direttamente sul numero diventano
+anch'esse movimenti ("correzione manuale"), perché un saldo che cambia senza
+motivo è proprio ciò che il registro deve evitare.
+
+## Sostituzioni: elenco dei docenti incollato, non un file Excel
+
+L'elenco si importa incollando il testo o da un file CSV, non leggendo un .xlsx:
+quando si copia una colonna (o più) da Excel o da un foglio Google, negli appunti
+arriva testo separato da tabulazioni, che la pagina legge senza librerie. Così
+funziona con qualunque programma e qualunque formato di partenza. Lo stesso vale
+per l'orario e per le ore da recuperare: la pagina riconosce l'intestazione su una
+riga (`Lun 1`) o su due (giorni sopra, ore sotto), e offre un modello CSV già
+compilato con i docenti inseriti.
+
+## Sostituzioni: inserimento a mano prima dell'Excel
+
+L'inserimento a mano non dipende dal programma degli orari usato dalla scuola, e
+serve comunque per le correzioni in corso d'anno. Il caricamento da Excel verrà
+aggiunto sopra, sullo stesso formato dei dati: ogni casella dell'orario è una
+classe, `D` (a disposizione) o vuota.
+
+## Pagine web: stile Eureka Lab con caratteri copiati nel repository
+
+Le pagine riprendono lo stile di Eureka Lab (quadretti, bordi marcati, colori
+pieni). I caratteri (Baloo 2, Nunito, Patrick Hand, licenza OFL) sono in
+`web/comune/font/` invece di essere caricati da Google Fonts: la pagina non fa
+richieste a siti esterni, né per regola del progetto né per non far sapere a terzi
+chi la apre.
+
+## Sostituzioni: ore da recuperare in minuti
+
+Le ore di lezione non durano tutte uguali (55 o 65 minuti), quindi le ore da
+recuperare si tengono in minuti e ogni ora dell'orario ha la sua durata nelle
+impostazioni. Una sostituzione a recupero scala la durata di quell'ora, ma non più
+di quanto il docente deve: il saldo non va sotto zero e lo storico registra i
+minuti davvero scalati, così l'annullamento li restituisce esatti. A schermo si
+scrive e si legge in ore e minuti (`1:50`); i backup delle versioni precedenti, in
+ore intere, vengono convertiti in minuti all'apertura.

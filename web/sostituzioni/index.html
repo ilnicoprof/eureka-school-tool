@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Sostituzioni · Eureka! School Tool</title>
+  <link rel="preload" href="../comune/font/baloo2.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="stile.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="testata">
+    <div class="titolo">
+      <svg viewBox="0 0 52 52" aria-hidden="true">
+        <rect x="3" y="5" width="40" height="44" rx="6" fill="var(--giallo)" stroke="var(--inchiostro)" stroke-width="2.5"/>
+        <path d="M11 16h18M11 24h12M11 32h8" stroke="var(--inchiostro)" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="36" cy="35" r="12" fill="var(--azzurro)" stroke="var(--inchiostro)" stroke-width="2.5"/>
+        <path d="M36 28v7l5 3" fill="none" stroke="var(--inchiostro)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <h1>Eureka!&nbsp;<span class="evidenzia">Sostituzioni</span></h1>
+    </div>
+    <p id="stato-backup" class="stato-backup"></p>
+    <p class="sottotitolo">Chi copre l'ora? Proposte dall'orario e dalle ore da recuperare.</p>
+    <nav class="schede" aria-label="Sezioni">
+      <button type="button" data-azione="scheda" data-scheda="giornata">Giornata</button>
+      <button type="button" data-azione="scheda" data-scheda="docenti">Docenti e orario</button>
+      <button type="button" data-azione="scheda" data-scheda="registro">Registro docenti</button>
+      <button type="button" data-azione="scheda" data-scheda="storico">Storico</button>
+      <button type="button" data-azione="scheda" data-scheda="impostazioni">Impostazioni e backup</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="giornata" class="scheda" hidden></section>
+    <section id="docenti" class="scheda" hidden>
+      <div id="importa-docenti"></div>
+      <div class="due-colonne">
+        <div id="elenco-docenti"></div>
+        <div id="scheda-docente"></div>
+      </div>
+    </section>
+    <section id="registro" class="scheda" hidden>
+      <div class="due-colonne larghe">
+        <div id="elenco-registro"></div>
+        <div id="dettaglio-registro"></div>
+      </div>
+    </section>
+    <section id="storico" class="scheda" hidden></section>
+    <section id="impostazioni" class="scheda" hidden></section>
+    <noscript><p class="avviso">Per funzionare la pagina ha bisogno di JavaScript.</p></noscript>
+  </main>
+
+  <section id="stampa" aria-hidden="true"></section>
+
+  <footer class="piede">
+    I dati restano solo in questo browser: non vengono inviati a nessun server.
+    Esporta un backup ogni tanto e conservalo sul Drive della scuola.
+    La proposta è un aiuto: la decisione resta di chi organizza le sostituzioni.
+  </footer>
+</body>
+</html>
