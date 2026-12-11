@@ -261,3 +261,12 @@ delle sostituzioni ha già (`Lun intervallo 1`): avere lezione prima o dopo non
 basta, perché a sorvegliare è chi è indicato nel piano delle sorveglianze. Gli
 intervalli stanno dopo le ore impostate (di partenza 2ª e 4ª), con una durata
 ciascuno.
+
+## Pagine web: un indirizzo nuovo a ogni pubblicazione
+
+GitHub Pages lascia i file nella memoria del browser per una decina di minuti:
+subito dopo un aggiornamento si vedeva ancora la versione vecchia, e un browser
+poteva mescolare file vecchi e nuovi, rompendo la pagina. Nel repository script e
+fogli di stile sono richiamati con `?v=__VERSIONE__`; il workflow *Pagine web*,
+prima di pubblicare, mette al suo posto il codice del commit. In locale il
+segnaposto resta com'è e tutto funziona lo stesso.

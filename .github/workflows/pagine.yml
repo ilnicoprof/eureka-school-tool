@@ -31,6 +31,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/configure-pages@v5
+      # Ogni pubblicazione dà ai file un indirizzo nuovo (app.js?v=<commit>): il
+      # browser non riusa quelli della volta prima, che GitHub Pages lascia in
+      # memoria per una decina di minuti, e non mescola file vecchi e nuovi.
+      - name: Versione dei file
+        run: grep -rl "__VERSIONE__" web | xargs sed -i "s/__VERSIONE__/${GITHUB_SHA::8}/g"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
