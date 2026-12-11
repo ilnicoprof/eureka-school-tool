@@ -44,6 +44,7 @@ web/                 mini app che girano nel browser (pubblicate con GitHub Page
     index.html       la pagina
     logica.js        algoritmo di scelta, senza interfaccia (testato con Node)
     app.js           interfaccia, salvataggio nel browser, backup
+  comune/font/       caratteri usati dalle pagine (licenza OFL)
 data/<mini app>/     stato di ogni mini app (ricommittato dal workflow)
 tests/               test con dati d'esempio
 docs/                configurazione e scelte di progetto

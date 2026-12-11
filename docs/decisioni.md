@@ -171,9 +171,10 @@ motivo è proprio ciò che il registro deve evitare.
 L'elenco si importa incollando il testo o da un file CSV, non leggendo un .xlsx:
 quando si copia una colonna (o più) da Excel o da un foglio Google, negli appunti
 arriva testo separato da tabulazioni, che la pagina legge senza librerie. Così
-funziona con qualunque programma e qualunque formato di partenza. Il caricamento
-dell'orario completo da Excel resta in programma, sul formato del programma degli
-orari usato dalla scuola.
+funziona con qualunque programma e qualunque formato di partenza. Lo stesso vale
+per l'orario e per le ore da recuperare: la pagina riconosce l'intestazione su una
+riga (`Lun 1`) o su due (giorni sopra, ore sotto), e offre un modello CSV già
+compilato con i docenti inseriti.
 
 ## Sostituzioni: inserimento a mano prima dell'Excel
 
@@ -181,3 +182,11 @@ L'inserimento a mano non dipende dal programma degli orari usato dalla scuola, e
 serve comunque per le correzioni in corso d'anno. Il caricamento da Excel verrà
 aggiunto sopra, sullo stesso formato dei dati: ogni casella dell'orario è una
 classe, `D` (a disposizione) o vuota.
+
+## Pagine web: stile Eureka Lab con caratteri copiati nel repository
+
+Le pagine riprendono lo stile di Eureka Lab (quadretti, bordi marcati, colori
+pieni). I caratteri (Baloo 2, Nunito, Patrick Hand, licenza OFL) sono in
+`web/comune/font/` invece di essere caricati da Google Fonts: la pagina non fa
+richieste a siti esterni, né per regola del progetto né per non far sapere a terzi
+chi la apre.

@@ -25,16 +25,29 @@ questo serve il backup.
 ## Preparazione, una volta all'anno
 
 1. Scheda **Impostazioni e backup**: giorni di lezione e ore al giorno.
-2. Scheda **Docenti e orario**: si inseriscono i docenti, in due modi:
-   - uno alla volta, con nome o iniziali;
-   - tutti insieme, con *Importa un elenco di docenti*: si incolla un nome per
-     riga (va bene copiare una colonna da Excel o da un foglio Google) oppure si
-     carica un file CSV o di testo. Se si copiano più colonne, l'ordine è
-     **nome · disciplina · ore da recuperare**; le ultime due sono facoltative.
+2. Scheda **Docenti e orario**, riquadro *Importa da Excel o da file*. Ci sono tre
+   modi, da scegliere con i bottoni in alto; in tutti si copia la tabella da Excel
+   (o da un foglio Google) e la si incolla, oppure si carica un file CSV o di testo.
+   Sotto la casella compare un'anteprima di quello che verrà importato.
+   - **Elenco dei docenti**: un nome per riga. Se si copiano più colonne, l'ordine
+     è **nome · disciplina · ore da recuperare**; le ultime due sono facoltative.
      Una riga di intestazione viene saltata, i nomi già presenti pure, e chi ha
      "sostegno" nella disciplina viene segnato come docente di sostegno.
+   - **Orario**: una riga per docente e una colonna per ogni ora, con intestazione
+     **Docente · Lun 1 · Lun 2 · … · Ven 6**. Va bene anche l'intestazione su due
+     righe (giorni sopra, ore sotto) che producono molti programmi per l'orario.
+     Nelle caselle la classe; `D`, `Disp` o `Pot` per le ore a disposizione; vuota
+     se il docente è libero. Testo dopo la classe (es. `1A LET`) viene ignorato.
+     I docenti già presenti vengono aggiornati, gli altri aggiunti.
+   - **Ore da recuperare**: due colonne, **docente · ore**. Il numero diventa il
+     saldo del docente e la variazione resta nel suo registro. I nomi che non
+     corrispondono a nessun docente vengono segnalati.
 
-   Poi si apre ciascun docente e si compila la griglia settimanale. In ogni casella va:
+   *Scarica il modello da compilare* produce un file CSV, apribile con Excel, che
+   contiene già i docenti inseriti: lo si compila e lo si ricarica.
+
+   I docenti si possono anche aggiungere uno alla volta, con nome o iniziali, e
+   ogni orario si corregge a mano aprendo il docente. In ogni casella va:
    - la classe (es. `2B`);
    - `D` se in quell'ora è a disposizione (potenziamento, completamento);
    - niente se è libero.
@@ -170,5 +183,5 @@ e poi `http://localhost:8000/sostituzioni/`.
 
 ## In arrivo
 
-- Caricamento dell'orario da Excel, sul formato esportato dal programma degli orari.
+- Lettura diretta dei file .xlsx e dei formati dei programmi per l'orario più diffusi.
 - Più plessi: non proporre chi nell'ora prima o dopo è in un'altra sede.

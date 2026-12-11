@@ -6,7 +6,8 @@ import {
   datiVuoti, giornataVuota, normalizzaDati, normalizzaCella, normalizzaClasse,
   nuovoDocente, giornoDaData, oggi, proponi, conferma, annullaGiornata, riepilogoMese,
   annullaSostituzione, registraMovimento, eliminaMovimento, registroDocente, riepilogoDocenti,
-  interpretaElenco, aggiungiDocenti,
+  interpretaElenco, aggiungiDocenti, interpretaOrario, interpretaResidui,
+  applicaOrario, applicaResidui, modelloOrario, modelloResidui,
 } from "./logica.js";
 import { datiEsempio } from "./esempio.js";
 
@@ -17,8 +18,11 @@ let dati = carica();
 let schedaAttiva = "giornata";
 let docenteAperto = null;
 let docenteRegistro = null;
-let testoElenco = "";
-let esitoElenco = "";
+// Importazione: modalità scelta, testo incollato o letto da file, esito.
+let modoImport = "elenco";
+let testoImport = "";
+let esitoImport = "";
+let importAperto = null; // null: aperto solo finché non ci sono docenti
 let meseStorico = oggi().slice(0, 7);
 let messaggio = "";
 
@@ -113,7 +117,7 @@ function mostraScheda(nome) {
 function disegna() {
   aggiornaStatoBackup();
   if (schedaAttiva === "giornata") disegnaGiornata();
-  if (schedaAttiva === "docenti") { disegnaElenco(); disegnaDocente(); }
+  if (schedaAttiva === "docenti") { disegnaImporta(); disegnaElenco(); disegnaDocente(); }
   if (schedaAttiva === "registro") { disegnaElencoRegistro(); disegnaDettaglioRegistro(); }
   if (schedaAttiva === "storico") disegnaStorico();
   if (schedaAttiva === "impostazioni") disegnaImpostazioni();
@@ -128,14 +132,15 @@ function disegnaGiornata() {
     el.innerHTML = `
       <div class="benvenuto">
         <h2>Per iniziare</h2>
+        <p class="nota-mano">Tre passi: i docenti, il loro orario, le ore da recuperare.</p>
         <p>Inserisci i docenti nella scheda <b>Docenti e orario</b>: uno alla volta, oppure
            incollando l'elenco (anche copiato da Excel). Poi compili l'orario di ciascuno.
            Se hai già lavorato su un altro computer, riprendi il backup.</p>
-        <p>
+        <div class="azioni">
           <button type="button" data-azione="scheda" data-scheda="docenti">Inserisci i docenti</button>
-          <button type="button" data-azione="scheda" data-scheda="impostazioni">Importa un backup</button>
+          <button type="button" class="secondario" data-azione="scheda" data-scheda="impostazioni">Riprendi un backup</button>
           <button type="button" class="secondario" data-azione="esempio">Prova con dati di esempio</button>
-        </p>
+        </div>
       </div>`;
     return;
   }
@@ -416,22 +421,6 @@ function disegnaElenco() {
         <input type="text" name="nome" placeholder="Nome o iniziali, es. M. R." required aria-label="Nome del nuovo docente">
         <button type="submit">Aggiungi</button>
       </form>
-      <details class="importa" ${!dati.docenti.length || testoElenco || esitoElenco ? "open" : ""}>
-        <summary>Importa un elenco di docenti</summary>
-        <p class="nota">Un docente per riga. Puoi copiare una colonna da Excel o da un foglio
-          Google e incollarla qui; se copi più colonne, l'ordine è
-          <b>nome · disciplina · ore da recuperare</b> (le ultime due facoltative).
-          L'orario si compila poi a mano per ciascuno. I nomi già presenti vengono saltati.</p>
-        <textarea rows="6" data-input="elenco" placeholder="M. R.&#10;L. B.&#9;Matematica&#9;2&#10;G. V.&#9;Inglese"
-          aria-label="Elenco dei docenti">${esc(testoElenco)}</textarea>
-        <div class="azioni">
-          <button type="button" data-azione="importa-elenco">Aggiungi i docenti</button>
-          <label class="bottone secondario">Carica un file CSV o di testo
-            <input type="file" accept=".csv,.txt,text/csv,text/plain" data-cambia="elenco-file" hidden></label>
-          <span class="nota" id="conta-elenco">${contaElenco()}</span>
-        </div>
-        ${esitoElenco ? `<p class="successo">${esc(esitoElenco)}</p>` : ""}
-      </details>
       ${dati.docenti.length ? `<table class="elenco">
         <thead><tr><th>Docente</th><th>Disciplina</th><th>Ore da recuperare</th></tr></thead>
         <tbody>${righe}</tbody></table>
@@ -439,12 +428,111 @@ function disegnaElenco() {
           <b>−</b> o scrivendo il numero fai una correzione. Tutto resta nel Registro docenti, dove
           puoi anche indicare un'altra data o una causale diversa.</p>` : ""}
     </div>`;
-  esitoElenco = "";
 }
 
-function contaElenco() {
-  const n = interpretaElenco(testoElenco).length;
-  return n ? `${n} ${n === 1 ? "docente trovato" : "docenti trovati"}` : "";
+// ---------------------------------------------------------------------------
+// Importazione da Excel o da file
+
+const MODI_IMPORT = {
+  elenco: {
+    titolo: "Elenco dei docenti",
+    spiega: `Un docente per riga. Copia la colonna dei nomi da Excel o da un foglio Google e
+      incollala qui. Se copi più colonne, l'ordine è <b>nome · disciplina · ore da recuperare</b>
+      (le ultime due facoltative). I nomi già presenti vengono saltati; l'orario lo compili
+      dopo, a mano o importandolo.`,
+    esempio: "M. R.\nL. B.\tMatematica\t2\nG. V.\tInglese",
+    bottone: "Aggiungi i docenti",
+  },
+  orario: {
+    titolo: "Orario",
+    spiega: `Una riga per docente e una colonna per ogni ora: <b>Docente · Lun 1 · Lun 2 · … ·
+      Ven 6</b>. In ogni casella la classe, <b>D</b> se è a disposizione, vuota se è libero.
+      Va bene anche l'intestazione su due righe (giorni sopra, ore sotto) di molti programmi
+      per l'orario. Seleziona tutta la tabella in Excel, copia e incolla qui. Chi c'è già
+      viene aggiornato, gli altri vengono aggiunti. Il modello contiene già i docenti inseriti.`,
+    esempio: "Docente\tLun 1\tLun 2\tLun 3\nM. R.\t1A\t1A\t2A\nS. T.\t2B\tD\t",
+    bottone: "Importa l'orario",
+    modello: "modello-orario",
+  },
+  residui: {
+    titolo: "Ore da recuperare",
+    spiega: `Una riga per docente: <b>nome · ore da recuperare</b>. Il saldo di ciascuno diventa
+      quello indicato, e la differenza resta nel Registro docenti. I nomi devono essere scritti
+      come nell'elenco dei docenti. Il modello contiene i docenti con il saldo attuale.`,
+    esempio: "Docente\tOre da recuperare\nL. B.\t2\nF. P.\t1",
+    bottone: "Aggiorna le ore",
+    modello: "modello-residui",
+  },
+};
+
+function anteprimaImport() {
+  if (!testoImport.trim()) return "";
+  if (modoImport === "elenco") {
+    const n = interpretaElenco(testoImport).length;
+    return `${n} ${n === 1 ? "docente trovato" : "docenti trovati"}`;
+  }
+  if (modoImport === "orario") {
+    const { docenti, avvisi } = interpretaOrario(testoImport, dati.impostazioni);
+    const presenti = docenti.filter((d) => dati.docenti.some((x) => x.nome.toLowerCase() === d.nome.toLowerCase())).length;
+    return `${docenti.length} docenti trovati (${presenti} già presenti, ${docenti.length - presenti} nuovi)` +
+      (avvisi.length ? ". " + avvisi.join(" ") : "");
+  }
+  const righe = interpretaResidui(testoImport);
+  const ignoti = righe.filter((d) => !dati.docenti.some((x) => x.nome.toLowerCase() === d.nome.toLowerCase()));
+  return `${righe.length} righe trovate` + (ignoti.length ? `; non trovati: ${ignoti.map((d) => d.nome).join(", ")}` : "");
+}
+
+function disegnaImporta() {
+  const m = MODI_IMPORT[modoImport];
+  const aperto = importAperto ?? (!dati.docenti.length || testoImport || esitoImport);
+  $("#importa-docenti").innerHTML = `
+    <details class="pannello importa" ${aperto ? "open" : ""}>
+      <summary><h2>Importa da Excel o da file</h2>
+        <span class="nota-mano">elenco dei docenti, orario, ore da recuperare</span></summary>
+      <div class="modi" role="group" aria-label="Cosa importare">
+        ${Object.entries(MODI_IMPORT).map(([k, v]) => `<button type="button" class="chip"
+          data-azione="modo-import" data-modo="${k}" aria-pressed="${k === modoImport}">${v.titolo}</button>`).join("")}
+      </div>
+      <p class="nota">${m.spiega}</p>
+      <textarea rows="7" data-input="import" placeholder="${esc(m.esempio.replace(/\t/g, "    "))}"
+        aria-label="${esc(m.titolo)} da importare">${esc(testoImport)}</textarea>
+      <p class="nota" id="anteprima-import">${esc(anteprimaImport())}</p>
+      <div class="azioni">
+        <button type="button" data-azione="importa">${m.bottone}</button>
+        <label class="bottone secondario">Carica un file CSV o di testo
+          <input type="file" accept=".csv,.txt,text/csv,text/plain" data-cambia="import-file" hidden></label>
+        ${m.modello ? `<button type="button" class="secondario" data-azione="${m.modello}">Scarica il modello da compilare</button>` : ""}
+      </div>
+      ${esitoImport ? `<p class="successo">${esc(esitoImport)}</p>` : ""}
+    </details>`;
+  esitoImport = "";
+}
+
+function importa() {
+  if (!testoImport.trim()) { alert("Incolla prima i dati da importare, o carica un file."); return; }
+  const oggiData = oggi();
+  if (modoImport === "elenco") {
+    const esito = aggiungiDocenti(dati, interpretaElenco(testoImport), oggiData);
+    dati = esito.dati;
+    esitoImport = `Aggiunti ${esito.aggiunti.length} docenti.` +
+      (esito.saltati.length ? ` Già presenti, saltati: ${esito.saltati.join(", ")}` : "");
+  } else if (modoImport === "orario") {
+    const { docenti } = interpretaOrario(testoImport, dati.impostazioni);
+    if (!docenti.length) { alert("Non ho trovato righe di docenti nell'orario."); return; }
+    const presenti = docenti.filter((d) => dati.docenti.some((x) => x.nome.toLowerCase() === d.nome.toLowerCase())).length;
+    if (presenti && !confirm(`Sostituisco l'orario di ${presenti} docenti già presenti?`)) return;
+    const esito = applicaOrario(dati, docenti);
+    dati = esito.dati;
+    esitoImport = `Orario importato: ${esito.aggiornati.length} docenti aggiornati, ${esito.aggiunti.length} aggiunti. ` +
+      "Controlla qualche docente qui sotto prima di usarlo.";
+  } else {
+    const esito = applicaResidui(dati, interpretaResidui(testoImport), oggiData);
+    dati = esito.dati;
+    esitoImport = `Ore da recuperare aggiornate per ${esito.aggiornati.length} docenti.` +
+      (esito.sconosciuti.length ? ` Non trovati, controlla come sono scritti: ${esito.sconosciuti.join(", ")}` : "");
+  }
+  testoImport = "";
+  salva(); disegna();
 }
 
 function disegnaDocente() {
@@ -621,7 +709,7 @@ function esporta() {
   disegna();
 }
 
-function importa(file) {
+function importaBackup(file) {
   const lettore = new FileReader();
   lettore.onload = () => {
     try {
@@ -723,17 +811,13 @@ const azioni = {
     }).dati;
     salva(); disegna();
   },
-  "importa-elenco"() {
-    const elenco = interpretaElenco(testoElenco);
-    if (!elenco.length) { alert("L'elenco è vuoto: incolla i nomi, uno per riga."); return; }
-    const esito = aggiungiDocenti(dati, elenco, oggi());
-    dati = esito.dati;
-    esitoElenco = `Aggiunti ${esito.aggiunti.length} docenti.` +
-      (esito.saltati.length ? ` Già presenti, saltati: ${esito.saltati.join(", ")}.` : "") +
-      " Ora apri ciascuno per compilare l'orario.";
-    testoElenco = "";
-    salva(); disegna();
+  "modo-import"(b) {
+    modoImport = b.dataset.modo;
+    disegna();
   },
+  importa,
+  "modello-orario"() { scaricaCsv(`modello-orario-${oggi()}.csv`, modelloOrario(dati)); },
+  "modello-residui"() { scaricaCsv(`modello-ore-da-recuperare-${oggi()}.csv`, modelloResidui(dati)); },
   "apri-registro"(b) {
     docenteRegistro = b.dataset.docente;
     disegna();
@@ -800,12 +884,12 @@ const modifiche = {
     }).dati;
     salva(); disegna();
   },
-  "elenco-file"(el) {
+  "import-file"(el) {
     const file = el.files[0];
     el.value = "";
     if (!file) return;
     const lettore = new FileReader();
-    lettore.onload = () => { testoElenco = String(lettore.result); disegna(); };
+    lettore.onload = () => { testoImport = String(lettore.result); disegna(); };
     lettore.readAsText(file);
   },
   campo(el) {
@@ -874,7 +958,7 @@ const modifiche = {
     salva(); disegna();
   },
   importa(el) {
-    if (el.files[0]) importa(el.files[0]);
+    if (el.files[0]) importaBackup(el.files[0]);
     el.value = "";
   },
 };
@@ -889,10 +973,15 @@ document.addEventListener("change", (e) => {
   if (el && modifiche[el.dataset.cambia]) modifiche[el.dataset.cambia](el);
 });
 
+// Il riquadro di importazione resta come l'ha lasciato chi usa la pagina.
+document.addEventListener("toggle", (e) => {
+  if (e.target.classList?.contains("importa")) importAperto = e.target.open;
+}, true);
+
 document.addEventListener("input", (e) => {
-  if (e.target.dataset?.input !== "elenco") return;
-  testoElenco = e.target.value;
-  $("#conta-elenco").textContent = contaElenco();
+  if (e.target.dataset?.input !== "import") return;
+  testoImport = e.target.value;
+  $("#anteprima-import").textContent = anteprimaImport();
 });
 
 document.addEventListener("submit", (e) => {

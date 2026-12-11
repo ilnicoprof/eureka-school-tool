@@ -172,34 +172,214 @@ export function nuovoDocente(dati, nome) {
   };
 }
 
-// Legge un elenco di docenti incollato (anche da una colonna di Excel) o da un
-// file CSV/testo: una riga per docente, con colonne facoltative separate da
-// tabulazione, punto e virgola o virgola:
+// ---------------------------------------------------------------------------
+// Importazione da tabelle incollate (copiate da Excel o da un foglio Google) o da
+// file CSV/testo. Copiando da un foglio di calcolo negli appunti arriva testo con
+// le celle separate da tabulazioni: lo si legge senza librerie.
+
+// Divide un testo in righe di celle. Il separatore è la tabulazione, se c'è,
+// altrimenti il punto e virgola, altrimenti la virgola; le virgolette dei CSV
+// sono rispettate. Le righe vuote si scartano, le celle vuote no: nell'orario
+// una cella vuota è un'ora libera e sposta tutte le altre.
+export function leggiTabella(testo) {
+  const t = String(testo || "").replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+  const sep = t.includes("\t") ? "\t" : t.includes(";") ? ";" : ",";
+  const righe = [];
+  let riga = [], cella = "", virgolette = false;
+  for (let i = 0; i <= t.length; i++) {
+    const c = t[i];
+    if (virgolette) {
+      if (c === '"' && t[i + 1] === '"') { cella += '"'; i++; }
+      else if (c === '"') virgolette = false;
+      else if (c === undefined) { riga.push(cella); righe.push(riga); }
+      else cella += c;
+    } else if (c === '"' && cella.trim() === "") {
+      virgolette = true; cella = "";
+    } else if (c === sep) {
+      riga.push(cella); cella = "";
+    } else if (c === "\n" || c === undefined) {
+      riga.push(cella); righe.push(riga); riga = []; cella = "";
+    } else {
+      cella += c;
+    }
+  }
+  return righe
+    .map((r) => r.map((v) => v.trim()))
+    .filter((r) => r.some((v) => v !== ""));
+}
+
+const INTESTAZIONE = /^(docente|docenti|nome|nominativo|cognome|insegnante)\b/i;
+
+// Legge un elenco di docenti: una riga per docente, colonne facoltative
 //
-//   nome ; disciplina ; ore da recuperare
+//   nome · disciplina · ore da recuperare
 //
 // Una prima riga di intestazione ("Docente", "Nome", ...) viene saltata.
 // Se la disciplina contiene "sostegno" il docente è segnato come di sostegno.
 export function interpretaElenco(testo) {
-  const righe = String(testo || "").replace(/^\ufeff/, "").split(/\r?\n/)
-    .map((r) => r.trim()).filter(Boolean);
-  if (!righe.length) return [];
-  const separatore = ["\t", ";", ","].find((sep) => righe.some((r) => r.includes(sep)));
-  const colonne = (r) => (separatore ? r.split(separatore) : [r])
-    .map((c) => c.trim().replace(/^"(.*)"$/, "$1").trim());
-  if (/^(docente|docenti|nome|nominativo|cognome)\b/i.test(colonne(righe[0])[0])) righe.shift();
+  const righe = leggiTabella(testo);
+  if (righe.length && INTESTAZIONE.test(righe[0][0])) righe.shift();
+  return righe.filter((r) => r[0]).map(([nome, disciplina = "", ore = ""]) => ({
+    nome, disciplina, residui: numeroOre(ore), sostegno: /sostegno/i.test(disciplina),
+  }));
+}
+
+function numeroOre(v) {
+  return Math.max(0, Math.round(Number(String(v ?? "").replace(",", ".")) || 0));
+}
+
+// Legge le ore da recuperare: una riga per docente, "nome · ore".
+export function interpretaResidui(testo) {
+  const righe = leggiTabella(testo);
+  if (righe.length && INTESTAZIONE.test(righe[0][0])) righe.shift();
+  return righe.filter((r) => r[0]).map(([nome, ore = ""]) => ({ nome, residui: numeroOre(ore) }));
+}
+
+const NOMI_COLONNA = { lun: "Lun", mar: "Mar", mer: "Mer", gio: "Gio", ven: "Ven", sab: "Sab" };
+
+// Riconosce un'intestazione di colonna: "Lunedì", "LUN", "Lu", "lun 3",
+// "Lunedì 3ª", "MAR-2". Tutta la cella deve essere così: un nome come "Marco
+// Rossi" non è un giorno.
+const GIORNO_INTESTAZIONE = new RegExp(
+  "^(lu|ma|me|gi|ve|sa)(n|nedi|nedì|r|rtedi|rtedì|r?coledi|r?coledì|o|ovedi|ovedì|n|nerdi|nerdì|b|bato)?\\.?" +
+  "\\s*[-_/]?\\s*(\\d{1,2})?\\s*(ª|°|a|ora)?$", "i");
+
+function intestazione(v) {
+  const m = String(v).trim().match(GIORNO_INTESTAZIONE);
+  if (!m) return null;
+  const giorno = { lu: "lun", ma: "mar", me: "mer", gi: "gio", ve: "ven", sa: "sab" }[m[1].toLowerCase()];
+  return { giorno, ora: m[3] ? Number(m[3]) : null };
+}
+
+// Interpreta il valore di una casella dell'orario esportato: la classe, "D" se
+// è a disposizione, vuota se è libero. Dalla classe si toglie quello che segue
+// ("2B MAT", "2B - lab" → "2B").
+export function cellaImportata(v) {
+  const grezzo = String(v ?? "").trim().toUpperCase();
+  const t = grezzo.replace(/\s+/g, "");
+  if (!t || /^[-–—.]+$/.test(t)) return "";
+  if (/^(D|A\/?D|POT|POTENZIAMENTO)$/.test(t) || t.startsWith("DISP")) return "D";
+  const m = grezzo.match(/^(\d\s?[A-Z]{1,3})[\s\-_/(]/);
+  return m ? m[1].replace(/\s/g, "") : t;
+}
+
+// Legge un orario: una riga per docente, una colonna per ogni ora della
+// settimana. Le colonne si riconoscono dall'intestazione:
+//   - su una riga: "Docente · Lun 1 · Lun 2 · ... · Ven 6";
+//   - su due righe, come negli export dei programmi per l'orario: i giorni
+//     sopra (anche in celle unite, che copiate diventano vuote) e le ore sotto.
+// Senza intestazione riconoscibile si assume l'ordine lunedì 1ª, 2ª... dei
+// giorni di lezione impostati.
+export function interpretaOrario(testo, impostazioni) {
+  const righe = leggiTabella(testo);
+  const avvisi = [];
+  if (!righe.length) return { docenti: [], avvisi };
+
+  const oreDi = (v) => { const m = String(v).trim().match(/^(\d{1,2})\s*(ª|°|a|ora)?$/i); return m ? Number(m[1]) : null; };
+  let colonne = null; // indice di colonna → { giorno, ora }
+  let inizio = 0;
+
+  // Intestazione su una riga: giorno e ora nella stessa cella.
+  const una = righe[0].map((v) => { const c = intestazione(v); return c && c.ora ? c : null; });
+  if (una.some(Boolean)) {
+    colonne = una; inizio = 1;
+  } else if (righe.length > 1 && righe[0].some((v) => intestazione(v))) {
+    // Intestazione su due righe: il giorno vale fino al successivo.
+    let giorno = null;
+    colonne = righe[0].map((v, i) => {
+      giorno = intestazione(v)?.giorno || (v ? null : giorno);
+      const ora = oreDi(righe[1][i] ?? "");
+      return giorno && ora ? { giorno, ora } : null;
+    });
+    inizio = 2;
+  }
+  if (colonne && !colonne.some(Boolean)) colonne = null;
+  if (!colonne) {
+    if (INTESTAZIONE.test(righe[0][0])) inizio = 1;
+    colonne = [null];
+    for (const g of impostazioni.giorni) {
+      for (let o = 1; o <= impostazioni.oreGiorno; o++) colonne.push({ giorno: g, ora: o });
+    }
+    avvisi.push("Intestazione non riconosciuta: ho letto le colonne in ordine, dalla 1ª ora del " +
+      `${NOMI_GIORNI[impostazioni.giorni[0]].toLowerCase()} in poi.`);
+  }
+  const fuori = colonne.filter((c) => c && (c.ora > impostazioni.oreGiorno || !impostazioni.giorni.includes(c.giorno)));
+  if (fuori.length) {
+    avvisi.push(`${fuori.length} colonne cadono fuori dai giorni o dalle ore impostati e sono state ignorate.`);
+  }
 
   const docenti = [];
-  for (const r of righe) {
-    const [nome, disciplina = "", ore = ""] = colonne(r);
+  for (const r of righe.slice(inizio)) {
+    const nome = r[0];
     if (!nome) continue;
-    docenti.push({
-      nome, disciplina,
-      residui: Math.max(0, Math.round(Number(String(ore).replace(",", ".")) || 0)),
-      sostegno: /sostegno/i.test(disciplina),
+    const orario = {};
+    for (const g of GIORNI) orario[g] = Array(impostazioni.oreGiorno).fill("");
+    r.forEach((v, i) => {
+      const c = colonne[i];
+      if (!c || c.ora > impostazioni.oreGiorno) return;
+      orario[c.giorno][c.ora - 1] = cellaImportata(v);
     });
+    docenti.push({ nome, orario });
   }
-  return docenti;
+  return { docenti, avvisi };
+}
+
+function trovaPerNome(dati, nome) {
+  const chiave = nome.trim().toLocaleLowerCase("it");
+  return dati.docenti.find((d) => d.nome.toLocaleLowerCase("it") === chiave);
+}
+
+// Applica un orario importato: aggiorna i docenti già presenti (stesso nome) e
+// aggiunge gli altri.
+export function applicaOrario(dati, importati) {
+  let nuovi = structuredClone(dati);
+  const aggiornati = [], aggiunti = [];
+  for (const imp of importati) {
+    let d = trovaPerNome(nuovi, imp.nome);
+    if (d) aggiornati.push(d.nome);
+    else {
+      d = nuovoDocente(nuovi, imp.nome);
+      nuovi.docenti.push(d);
+      aggiunti.push(d.nome);
+    }
+    d.orario = structuredClone(imp.orario);
+  }
+  return { dati: nuovi, aggiornati, aggiunti };
+}
+
+// Applica le ore da recuperare importate: il saldo di ciascun docente diventa
+// quello indicato, e la differenza resta nel registro come movimento. I nomi
+// che non corrispondono a nessun docente sono restituiti a parte.
+export function applicaResidui(dati, importati, data, causale = "ore da recuperare importate") {
+  let nuovi = structuredClone(dati);
+  const aggiornati = [], sconosciuti = [];
+  for (const imp of importati) {
+    const d = trovaPerNome(nuovi, imp.nome);
+    if (!d) { sconosciuti.push(imp.nome); continue; }
+    nuovi = registraMovimento(nuovi, { docente: d.id, ore: imp.residui - d.residui, data, causale }).dati;
+    aggiornati.push(d.nome);
+  }
+  return { dati: nuovi, aggiornati, sconosciuti };
+}
+
+// Modelli da scaricare, aprire in Excel e compilare: già intestati e con i
+// docenti presenti, così basta riempire le caselle.
+export function modelloOrario(dati) {
+  const imp = dati.impostazioni;
+  const intest = ["Docente"];
+  for (const g of imp.giorni) for (let o = 1; o <= imp.oreGiorno; o++) intest.push(`${NOMI_COLONNA[g]} ${o}`);
+  const righe = [intest];
+  for (const d of [...dati.docenti].sort((a, b) => confrontaTesto(a.nome, b.nome))) {
+    const r = [d.nome];
+    for (const g of imp.giorni) for (let o = 1; o <= imp.oreGiorno; o++) r.push(d.orario[g]?.[o - 1] || "");
+    righe.push(r);
+  }
+  return righe;
+}
+
+export function modelloResidui(dati) {
+  return [["Docente", "Ore da recuperare"],
+    ...[...dati.docenti].sort((a, b) => confrontaTesto(a.nome, b.nome)).map((d) => [d.nome, d.residui])];
 }
 
 // Aggiunge i docenti di un elenco, saltando quelli già presenti con lo stesso
