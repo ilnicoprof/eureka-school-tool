@@ -3,7 +3,7 @@
 
 import {
   GIORNI, NOMI_GIORNI, MAX_ORE,
-  datiVuoti, datiEsempio, normalizzaDati, orarioVuoto, cambiaOreGiorno,
+  datiVuoti, datiEsempio, nomeOra, normalizzaDati, orarioVuoto, cambiaOreGiorno,
   leggiMinuti, formattaMinuti, residuoOra, settimana, calcola, inUnita, durataTipica,
   registraRecupero, eliminaRecupero, registroRecuperi, giorniEffettivi, nuovoAnno, oggi,
 } from "./logica.js";
@@ -153,13 +153,13 @@ function disegnaOrario() {
     const ora = k + 1;
     const r = residuoOra(i, ora);
     return `
-      <tr>
-        <th scope="row">${ora}ª</th>
+      <tr class="${ora === i.oraMensa ? "mensa" : ""}${ora === i.oraMensa + 1 && i.oraMensa ? " pomeriggio" : ""}">
+        <th scope="row">${nomeOra(i, ora)}</th>
         <td><input type="number" class="durata" min="1" max="240" inputmode="numeric"
-          aria-label="Durata della ${ora}ª ora, in minuti" data-cambia="durata" data-ora="${ora}" value="${i.durate[k]}"></td>
+          aria-label="Durata dell'ora ${nomeOra(i, ora)}, in minuti" data-cambia="durata" data-ora="${ora}" value="${i.durate[k]}"></td>
         ${giorni.map((g) => `
           <td><input type="text" class="cella" maxlength="20" autocomplete="off" placeholder=" "
-            aria-label="${NOMI_GIORNI[g]}, ${ora}ª ora" data-cella="${g}" data-ora="${ora}"
+            aria-label="${NOMI_GIORNI[g]}, ${ora === i.oraMensa ? "mensa" : `${ora}ª ora`}" data-cella="${g}" data-ora="${ora}"
             value="${esc(dati.orario[g][k])}"></td>`).join("")}
         <td class="per-ora ${r > 0 ? "debito" : r < 0 ? "credito" : ""}">${r ? esc(formattaMinuti(r, true)) : "—"}</td>
       </tr>`;
@@ -169,7 +169,8 @@ function disegnaOrario() {
     <div class="pannello">
       <h2>Il mio orario</h2>
       <p class="nota">Scrivi la classe in ogni ora in cui sei in servizio, <b>D</b> se sei a
-        disposizione: conta ogni casella piena. Nella colonna <i>min</i> c'è quanto dura
+        disposizione: conta ogni casella piena. Nella riga della mensa scrivi la classe con cui ci
+        vai; nei giorni senza rientro mensa e pomeriggio restano vuoti. Nella colonna <i>min</i> c'è quanto dura
         ciascuna ora nella tua scuola; l'ultima colonna dice quanto lascia da recuperare
         rispetto a un'ora da ${i.riferimento} minuti.</p>
       <div class="tabella-scorre">
@@ -417,8 +418,10 @@ function disegnaImpostazioni() {
           ${i.giorni.includes(g) ? "checked" : ""}> ${NOMI_GIORNI[g]}</label>`).join("")}
       </fieldset>
       <div class="campi">
-        <label class="campo">Ore al giorno
+        <label class="campo">Ore al giorno, mensa e pomeriggio compresi
           <input type="number" min="1" max="${MAX_ORE}" data-cambia="oreGiorno" value="${i.oreGiorno}"></label>
+        <label class="campo">Ora della mensa (0 = nessuna)
+          <input type="number" min="0" max="${MAX_ORE}" data-cambia="oraMensa" value="${i.oraMensa}"></label>
         <label class="campo">Un'ora "piena" dura, in minuti
           <input type="number" min="1" max="240" data-cambia="riferimento" value="${i.riferimento}"></label>
       </div>
@@ -488,7 +491,7 @@ function stampa() {
     <table>
       <thead><tr><th>Ora</th><th>Durata</th>${i.giorni.map((g) => `<th>${NOMI_GIORNI[g]}</th>`).join("")}</tr></thead>
       <tbody>${Array.from({ length: i.oreGiorno }, (_, k) => `
-        <tr><td>${k + 1}ª</td><td>${i.durate[k]} min</td>
+        <tr><td>${nomeOra(i, k + 1)}</td><td>${i.durate[k]} min</td>
           ${i.giorni.map((g) => `<td>${esc(dati.orario[g][k])}</td>`).join("")}</tr>`).join("")}
       </tbody>
     </table>
@@ -625,6 +628,7 @@ const modifiche = {
     imp().giorni = GIORNI.filter((g) => scelti.has(g));
   },
   oreGiorno(el) { cambiaOreGiorno(dati, el.value); },
+  oraMensa(el) { imp().oraMensa = Math.max(0, Math.min(MAX_ORE, Math.trunc(Number(el.value)) || 0)); },
   riferimento(el) {
     const v = Math.round(Number(el.value));
     if (v > 0 && v <= 240) imp().riferimento = v;

@@ -19,8 +19,13 @@ la pagina: non vengono inviati a nessun server. Per ritrovarli altrove,
 1. **Il mio orario**: in ogni ora in cui sei in servizio scrivi la classe, oppure `D`
    se sei a disposizione. Conta ogni casella piena. Nella colonna *min* c'è quanto
    dura ciascuna ora (di partenza 55): se nella tua scuola la 1ª dura 60 e l'ultima
-   50, cambiale lì. L'ultima colonna mostra il residuo di ogni ora. Con *+ un'ora*
-   si aggiungono le ore del pomeriggio.
+   50, cambiale lì. L'ultima colonna mostra il residuo di ogni ora.
+   Di partenza ci sono 9 ore, come nelle sostituzioni: le sei del mattino, la
+   **mensa** (7ª: si scrive la classe con cui ci si va) e la **8ª e 9ª** del
+   pomeriggio del tempo prolungato. Nei giorni senza rientro restano vuote e non
+   contano. Se la mensa dura 60 minuti basta scriverlo nella sua colonna *min* e non
+   lascia residuo. Ora della mensa (0 = nessuna) e ore al giorno si cambiano nelle
+   impostazioni; chi aveva già salvato un orario da 6 ore se le ritrova aggiunte, vuote.
 2. **Impostazioni e backup → Anno scolastico**: i dati dell'anno, che cambiano ogni
    anno e si prendono dal calendario scolastico della regione e dalle delibere del
    Consiglio d'istituto. Ci sono tre modi di contare:

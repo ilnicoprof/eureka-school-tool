@@ -12,7 +12,8 @@
 //     docente: "M. Rossi",             // solo per il prospetto da stampare
 //     impostazioni: {
 //       giorni: ["lun", ..., "ven"],
-//       oreGiorno: 6,
+//       oreGiorno: 9,
+//       oraMensa: 7,                   // 0 = nessuna mensa
 //       riferimento: 60,               // quanto dura un'ora "piena" di servizio
 //       durate: [55, 55, ...],         // quanto dura davvero la 1ª, 2ª, ... ora
 //       anno: "2026/27",
@@ -35,7 +36,7 @@
 // Un'ora più lunga del riferimento (es. 65) dà minuti a credito, che si
 // sottraggono.
 
-export const VERSIONE = 1;
+export const VERSIONE = 2;
 
 export const GIORNI = ["lun", "mar", "mer", "gio", "ven", "sab"];
 
@@ -63,9 +64,13 @@ export function annoScolasticoDi(data) {
 export function impostazioniPredefinite() {
   return {
     giorni: ["lun", "mar", "mer", "gio", "ven"],
-    oreGiorno: 6,
+    // Fino alla 9ª, come nelle sostituzioni: sei ore del mattino, la mensa (7ª) e
+    // le due ore del pomeriggio del tempo prolungato. Nei giorni senza rientro
+    // quelle caselle restano vuote e non contano.
+    oreGiorno: 9,
+    oraMensa: 7,
     riferimento: 60,
-    durate: Array(6).fill(55),
+    durate: Array(9).fill(55),
     // I dati dell'anno cambiano ogni anno: si decidono con il calendario
     // scolastico regionale e le delibere del Consiglio d'istituto.
     anno: annoScolasticoDi(oggi()),
@@ -85,7 +90,7 @@ export function impostazioniPredefinite() {
   };
 }
 
-export function orarioVuoto(oreGiorno = 6) {
+export function orarioVuoto(oreGiorno = 9) {
   return Object.fromEntries(GIORNI.map((g) => [g, Array(oreGiorno).fill("")]));
 }
 
@@ -129,6 +134,11 @@ export function formattaMinuti(minuti, segno = false) {
   if (segno && m > 0) testo = "+" + testo;
   if (m < 0) testo = "−" + testo;
   return testo;
+}
+
+// Come si chiama un'ora: "3ª", oppure "mensa".
+export function nomeOra(impostazioni, ora) {
+  return ora === impostazioni.oraMensa ? "mensa" : `${ora}ª`;
 }
 
 // Residuo di un'ora: riferimento − durata. Positivo = minuti da recuperare.
@@ -409,6 +419,11 @@ export function normalizzaDati(grezzi) {
   imp.giorni = GIORNI.filter((x) => (Array.isArray(g.giorni) ? g.giorni : base.giorni).includes(x));
   if (!imp.giorni.length) imp.giorni = base.giorni;
   imp.oreGiorno = Math.min(MAX_ORE, Math.max(1, Math.trunc(Number(g.oreGiorno)) || base.oreGiorno));
+  // I dati della prima versione non avevano mensa e pomeriggio (6 ore): si
+  // aggiungono le ore fino alla 9ª, vuote, così il conto non cambia.
+  if (g.oraMensa === undefined) imp.oreGiorno = Math.max(imp.oreGiorno, base.oreGiorno);
+  imp.oraMensa = g.oraMensa === undefined ? base.oraMensa
+    : Math.max(0, Math.min(MAX_ORE, Math.trunc(Number(g.oraMensa)) || 0));
   imp.riferimento = Math.max(1, Math.round(Number(g.riferimento)) || 60);
   const durate = Array.isArray(g.durate) ? g.durate : [];
   imp.durate = Array.from({ length: imp.oreGiorno }, (_, i) => {
@@ -451,18 +466,20 @@ export function normalizzaDati(grezzi) {
   };
 }
 
-// Un orario di esempio da 18 ore, con ore da 55 minuti, e un anno con 172
+// Un orario di esempio da 18 ore del mattino, con ore da 55 minuti, e un anno con 172
 // giorni di lezione previsti (settimana corta) e 3 di sospensione.
 export function datiEsempio() {
   const dati = datiVuoti();
   dati.impostazioni.giorniLezione = 172;
   dati.impostazioni.voci[0].giorni = 1;
   dati.impostazioni.voci[1].giorni = 2;
-  dati.orario.lun = ["1A", "1A", "2B", "", "3C", "3C"];
-  dati.orario.mar = ["", "2B", "2B", "1A", "1A", ""];
-  dati.orario.mer = ["3C", "3C", "", "D", "", ""];
-  dati.orario.gio = ["", "", "1A", "3C", "2B", ""];
-  dati.orario.ven = ["2B", "3C", "1A", "", "", ""];
+  // Le ore del mattino; mensa e pomeriggio restano vuoti.
+  const riga = (...celle) => [...celle, ...Array(dati.impostazioni.oreGiorno - celle.length).fill("")];
+  dati.orario.lun = riga("1A", "1A", "2B", "", "3C", "3C");
+  dati.orario.mar = riga("", "2B", "2B", "1A", "1A", "");
+  dati.orario.mer = riga("3C", "3C", "", "D", "", "");
+  dati.orario.gio = riga("", "", "1A", "3C", "2B", "");
+  dati.orario.ven = riga("2B", "3C", "1A", "", "", "");
   return dati;
 }
 

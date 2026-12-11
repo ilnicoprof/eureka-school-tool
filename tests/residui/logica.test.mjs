@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  datiVuoti, datiEsempio, giorniEffettivi, nuovoAnno, annoScolasticoDi, normalizzaDati, cambiaOreGiorno, settimana, calcola,
+  datiVuoti, datiEsempio, nomeOra, giorniEffettivi, nuovoAnno, annoScolasticoDi, normalizzaDati, cambiaOreGiorno, settimana, calcola,
   residuoOra, leggiMinuti, formattaMinuti, inUnita, durataTipica, pasqua, festeNazionali,
   leggiData, leggiSospensioni, giorniDiLezione, registraRecupero, eliminaRecupero, registroRecuperi,
 } from "../../web/residui/logica.js";
@@ -179,9 +179,10 @@ test("recuperi: saldo e registro con quanto resta", () => {
 
 test("cambiare le ore al giorno tiene orario e durate", () => {
   const dati = datiEsempio();
-  dati.impostazioni.durate[5] = 50;
+  dati.impostazioni.durate[8] = 50;
+  cambiaOreGiorno(dati, 10);
+  assert.deepEqual(dati.impostazioni.durate, [55, 55, 55, 55, 55, 55, 55, 55, 50, 50], "la nuova ora copia l'ultima");
   cambiaOreGiorno(dati, 8);
-  assert.deepEqual(dati.impostazioni.durate, [55, 55, 55, 55, 55, 50, 50, 50]);
   assert.equal(dati.orario.lun.length, 8);
   assert.equal(dati.orario.lun[5], "3C");
   cambiaOreGiorno(dati, 4);
@@ -203,4 +204,30 @@ test("normalizzazione di un backup", () => {
   assert.equal(strani.impostazioni.voci.length, 3, "senza voci tornano quelle predefinite");
   assert.equal(strani.recuperi.length, 0);
   assert.throws(() => normalizzaDati({ altro: 1 }));
+});
+
+test("mensa e pomeriggio: 9 ore di partenza, la 7ª è la mensa", () => {
+  const dati = datiVuoti();
+  assert.equal(dati.impostazioni.oreGiorno, 9);
+  assert.equal(dati.orario.lun.length, 9);
+  assert.equal(nomeOra(dati.impostazioni, 7), "mensa");
+  assert.equal(nomeOra(dati.impostazioni, 8), "8ª");
+  // Rientro del martedì: mensa e due ore del pomeriggio contano come le altre.
+  dati.orario.mar = ["1A", "", "", "", "", "", "1A", "1A", "2B"];
+  assert.deepEqual(settimana(dati).giorni.mar, { ore: 4, minuti: 20 });
+  dati.impostazioni.durate[6] = 60;
+  assert.equal(settimana(dati).giorni.mar.minuti, 15, "una mensa da 60 minuti non lascia residuo");
+});
+
+test("i dati della prima versione (6 ore) si allungano fino alla 9ª", () => {
+  const vecchi = datiEsempio();
+  vecchi.impostazioni.oreGiorno = 6;
+  vecchi.impostazioni.durate = Array(6).fill(55);
+  delete vecchi.impostazioni.oraMensa;
+  for (const g in vecchi.orario) vecchi.orario[g] = vecchi.orario[g].slice(0, 6);
+  const dati = normalizzaDati(JSON.parse(JSON.stringify(vecchi)));
+  assert.equal(dati.impostazioni.oreGiorno, 9);
+  assert.equal(dati.impostazioni.oraMensa, 7);
+  assert.equal(dati.orario.lun.length, 9);
+  assert.equal(settimana(dati).ore, 18, "il conto non cambia");
 });
