@@ -64,6 +64,11 @@ table.voci { width: auto; max-width: 100%; }
 .voci input[type="text"] { width: 26rem; max-width: 60vw; }
 .voci input[type="number"] { width: 5rem; text-align: center; font-weight: 700; }
 .voci tfoot th { text-align: right; font-family: var(--f-titoli); font-weight: 800; color: var(--inchiostro); }
+.totale-giorni { border: 2px solid var(--inchiostro); border-radius: 10px; box-shadow: var(--ombra);
+  background: color-mix(in srgb, var(--verde) 30%, var(--biglietto)); padding: .6rem 1rem; margin: .4rem 0 1rem; }
+.totale-giorni p { margin: .3rem 0; }
+.conto-giorni { font-family: var(--f-titoli); font-weight: 700; font-size: 1.15rem; color: var(--inchiostro); }
+.conto-giorni .grande { font-size: 2rem; font-weight: 800; padding: 0 .2rem; }
 .passi { padding-left: 1.4rem; margin: .2rem 0 1rem; }
 .passi li { margin: .3rem 0; }
 .passi li::marker { font-family: var(--f-titoli); font-weight: 800; }

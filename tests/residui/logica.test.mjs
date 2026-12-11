@@ -9,8 +9,8 @@ import {
   datiVuoti, datiEsempio, nomeOra, leggiOrarioScuola, applicaScuola, residuiScuola,
   modelloScuola, tabellaPerSostituzioni, usaComeMio, giorniEffettivi, nuovoAnno, annoScolasticoDi, normalizzaDati, cambiaOreGiorno, settimana, calcola,
   residuoOra, leggiMinuti, formattaMinuti, inUnita, durataTipica, pasqua, festeNazionali,
-  leggiData, leggiSospensioni, giorniDiLezione, registraRecupero, eliminaRecupero, registroRecuperi,
-  intervalliVuoti, cambiaIntervalli, durataIntervallo, giorniNelPeriodo,
+  giorniFeriali, registraRecupero, eliminaRecupero, registroRecuperi,
+  intervalliVuoti, cambiaIntervalli, durataIntervallo,
 } from "../../web/residui/logica.js";
 
 // L'esempio senza le due sorveglianze all'intervallo: per i test che guardano
@@ -18,6 +18,16 @@ import {
 function esempioSoloOre() {
   const dati = datiEsempio();
   dati.intervalli = intervalliVuoti(dati.impostazioni.intervalli.length);
+  return dati;
+}
+
+// Un anno da 165 giorni effettivi con la settimana corta, cioè 33 settimane:
+// dal 5/10/2026 all'8/6/2027 i giorni feriali sono 171, 6 di sospensione.
+function trentatreSettimane(dati) {
+  const imp = dati.impostazioni;
+  Object.assign(imp, { inizio: "2026-10-05", fine: "2027-06-08" });
+  imp.voci.forEach((v) => { v.giorni = 0; });
+  imp.voci[0].giorni = giorniFeriali(imp).giorni - 165;
   return dati;
 }
 
@@ -47,24 +57,31 @@ test("durate diverse: le ore lunghe compensano quelle corte", () => {
   assert.equal(settimana(dati).minuti, 10 + 5 - 5);
 });
 
-test("giorni di scuola: previsti meno sospensioni, in settimane equivalenti", () => {
+test("giorni di scuola: feriali tra le date meno sospensioni, in settimane equivalenti", () => {
   const dati = esempioSoloOre();
+  Object.assign(dati.impostazioni, { inizio: "2026-10-05", fine: "2027-06-08" });
   const g = giorniEffettivi(dati.impostazioni);
-  assert.deepEqual(g, { previsti: 172, tolti: 3, effettivi: 169, settimane: 169 / 5, valido: true });
+  // 177 giorni da lunedì a venerdì, meno 6 feste nazionali che cadono in settimana.
+  assert.deepEqual([g.feriali, g.feste.length, g.tolti, g.effettivi], [171, 6, 15, 156]);
+  assert.equal(g.settimane, 156 / 5);
   const c = calcola(dati);
-  assert.equal(c.totale, Math.round(90 * 169 / 5), "90 min × 33,8 settimane");
-  assert.equal(formattaMinuti(c.totale), "50 h 42 min");
+  assert.equal(c.totale, Math.round(90 * 156 / 5), "90 min × 31,2 settimane");
+  // Una sospensione in più si toglie subito dal totale.
+  dati.impostazioni.voci[2].giorni += 5;
+  assert.equal(calcola(dati).totale, Math.round(90 * 151 / 5));
   dati.impostazioni.giorni.push("sab");
-  assert.equal(giorniEffettivi(dati.impostazioni).settimane, 169 / 6, "la settimana lunga ha 6 giorni");
+  assert.equal(giorniEffettivi(dati.impostazioni).feriali, 171 + 35 - 2, "35 sabati, tolti Santo Stefano e il 1° maggio");
 });
 
 test("giorni di scuola mancanti: il conto non è valido", () => {
   const dati = datiVuoti();
-  assert.equal(dati.impostazioni.periodo, "giorni");
-  assert.equal(calcola(dati).valido, false);
-  dati.impostazioni.giorniLezione = 2;
+  assert.equal(calcola(dati).valido, false, "senza date");
+  Object.assign(dati.impostazioni, { inizio: "2027-06-08", fine: "2026-10-05" });
+  assert.equal(giorniEffettivi(dati.impostazioni).date, false, "fine prima dell'inizio");
+  Object.assign(dati.impostazioni, { inizio: "2026-12-01", fine: "2026-12-02" });
   dati.impostazioni.voci[0].giorni = 5;
   assert.equal(giorniEffettivi(dati.impostazioni).effettivi, 0, "mai sotto zero");
+  assert.equal(calcola(dati).valido, false);
 });
 
 test("nuovo anno: orario tenuto, recuperi e giorni azzerati", () => {
@@ -73,18 +90,17 @@ test("nuovo anno: orario tenuto, recuperi e giorni azzerati", () => {
   registraRecupero(dati, { data: "2026-10-20", minuti: 55 });
   nuovoAnno(dati);
   assert.equal(dati.impostazioni.anno, "2027/28");
-  assert.equal(dati.impostazioni.giorniLezione, 0);
+  assert.deepEqual([dati.impostazioni.inizio, dati.impostazioni.fine], ["", ""]);
   assert.ok(dati.impostazioni.voci.every((v) => v.giorni === 0));
-  assert.equal(dati.impostazioni.voci[0].voce, "Santo patrono");
+  assert.equal(dati.impostazioni.voci[0].voce, "Vacanze di Natale");
   assert.equal(dati.recuperi.length, 0);
   assert.equal(settimana(dati).ore, 18);
   assert.equal(annoScolasticoDi("2027-03-10"), "2026/27");
   assert.equal(annoScolasticoDi("2027-09-01"), "2027/28");
 });
 
-test("anno a settimane: minuti di una settimana per il numero di settimane", () => {
-  const dati = esempioSoloOre();
-  dati.impostazioni.periodo = "settimane";
+test("33 settimane: minuti di una settimana per 33", () => {
+  const dati = trentatreSettimane(esempioSoloOre());
   const c = calcola(dati);
   assert.equal(c.totale, 90 * 33);
   assert.equal(formattaMinuti(c.totale), "49 h 30 min");
@@ -100,58 +116,16 @@ test("Pasqua e feste nazionali", () => {
   assert.equal(festeNazionali(2026)["2026-12-08"], "Immacolata");
 });
 
-test("date con e senza anno", () => {
-  assert.equal(leggiData("23/12", 2026), "2026-12-23");
-  assert.equal(leggiData("6/1", 2026), "2027-01-06");
-  assert.equal(leggiData("6.1.27"), "2027-01-06");
-  assert.equal(leggiData("2027-02-16"), "2027-02-16");
-  assert.equal(leggiData("31/2", 2026), null);
-  assert.equal(leggiData("23/12"), null, "senza anno né anno scolastico non si sa");
-});
-
-test("righe delle sospensioni", () => {
-  const { periodi, errori } = leggiSospensioni(
-    "23/12 - 6/1 vacanze di Natale\n\ndal 15/2 al 16/2 Carnevale\n7/12: santo patrono\n23/12-06/01\nboh\n6/1 - 23/12", 2026);
-  assert.deepEqual(periodi.map((p) => [p.da, p.a, p.nome]), [
-    ["2026-12-23", "2027-01-06", "vacanze di Natale"],
-    ["2027-02-15", "2027-02-16", "Carnevale"],
-    ["2026-12-07", "2026-12-07", "santo patrono"],
-    ["2026-12-23", "2027-01-06", ""],
-  ]);
-  assert.deepEqual(errori.map((e) => e.riga), [6, 7], "testo senza data e intervallo rovesciato");
-});
-
-test("calendario: si contano i giorni veri, tolte feste e vacanze", () => {
-  const imp = {
-    ...datiVuoti().impostazioni,
-    inizio: "2026-12-01", fine: "2026-12-31",
-    sospensioni: "23/12 - 6/1 vacanze di Natale",
-  };
-  const g = giorniDiLezione(imp);
-  // Dicembre 2026, vacanze dal 23: martedì 1, 15 e 22; l'8 è l'Immacolata.
-  assert.deepEqual(g.conteggio, { lun: 3, mar: 3, mer: 3, gio: 3, ven: 3 });
-  assert.ok(g.tolti.some((t) => t.data === "2026-12-08" && t.nome === "Immacolata"));
-  imp.festeNazionali = false;
-  assert.equal(giorniDiLezione(imp).conteggio.mar, 4, "senza feste l'8 conta");
-});
-
-test("calendario: il totale usa quante volte cade ogni giorno", () => {
-  const dati = esempioSoloOre();
-  Object.assign(dati.impostazioni, { periodo: "calendario", inizio: "2026-12-01", fine: "2026-12-31",
-    sospensioni: "23/12 - 6/1" });
-  const c = calcola(dati);
-  const lun = c.righe.find((r) => r.giorno === "lun");
-  assert.deepEqual([lun.volte, lun.minuti], [3, 75]);
-  assert.equal(c.totale, (25 + 20 + 15 + 15 + 15) * 3);
-});
-
-test("calendario senza date: il conto non è valido", () => {
-  const dati = esempioSoloOre();
-  dati.impostazioni.periodo = "calendario";
-  assert.equal(calcola(dati).valido, false);
-  dati.impostazioni.inizio = "2027-06-08";
-  dati.impostazioni.fine = "2026-09-14";
-  assert.equal(calcola(dati).valido, false, "fine prima dell'inizio");
+test("giorni feriali: solo i giorni di lezione, tolte le feste nazionali", () => {
+  const imp = { ...datiVuoti().impostazioni, inizio: "2026-12-01", fine: "2026-12-31" };
+  const f = giorniFeriali(imp);
+  // Dicembre 2026: 23 giorni da lunedì a venerdì, meno l'Immacolata (mar 8) e
+  // Natale (ven 25); Santo Stefano è sabato.
+  assert.equal(f.giorni, 21);
+  assert.deepEqual(f.conteggio, { lun: 4, mar: 4, mer: 5, gio: 5, ven: 3 });
+  assert.deepEqual(f.feste.map((x) => x.nome), ["Immacolata", "Natale"]);
+  imp.giorni = [...imp.giorni, "sab"];
+  assert.equal(giorniFeriali(imp).giorni, 27 - 3, "con il sabato anche Santo Stefano");
 });
 
 test("minuti scritti in tanti modi", () => {
@@ -172,8 +146,7 @@ test("in ore della durata tipica", () => {
 });
 
 test("recuperi: saldo e registro con quanto resta", () => {
-  const dati = esempioSoloOre();
-  dati.impostazioni.periodo = "settimane";
+  const dati = trentatreSettimane(esempioSoloOre());
   registraRecupero(dati, { data: "2026-11-05", minuti: 90, causale: "uscita didattica" });
   const n = registraRecupero(dati, { data: "2026-10-20", minuti: 55, causale: "supplenza" });
   const c = calcola(dati);
@@ -204,14 +177,15 @@ test("normalizzazione di un backup", () => {
   registraRecupero(dati, { data: "2026-10-20", minuti: 55, causale: "supplenza" });
   assert.deepEqual(normalizzaDati(JSON.parse(JSON.stringify(dati))), dati);
   const strani = normalizzaDati({
-    impostazioni: { giorni: ["dom"], oreGiorno: 99, durate: [0, "x"], periodo: "boh" },
+    impostazioni: { giorni: ["dom"], oreGiorno: 99, durate: [0, "x"], periodo: "calendario", settimane: 33 },
     orario: { lun: ["1A"] }, recuperi: [{ data: "ieri", minuti: 5 }],
   });
   assert.deepEqual(strani.impostazioni.giorni, ["lun", "mar", "mer", "gio", "ven"]);
   assert.equal(strani.impostazioni.oreGiorno, 12);
   assert.equal(strani.impostazioni.durate[0], 55);
-  assert.equal(strani.impostazioni.periodo, "giorni");
-  assert.equal(strani.impostazioni.voci.length, 3, "senza voci tornano quelle predefinite");
+  assert.equal(strani.impostazioni.periodo, undefined, "i vecchi modi di contare spariscono");
+  assert.equal(strani.impostazioni.settimane, undefined);
+  assert.equal(strani.impostazioni.voci.length, 5, "senza voci tornano quelle predefinite");
   assert.equal(strani.recuperi.length, 0);
   assert.throws(() => normalizzaDati({ altro: 1 }));
 });
@@ -260,8 +234,7 @@ test("tutta la scuola: si legge il modello delle sostituzioni", () => {
 });
 
 test("tutta la scuola: residui di ogni docente con le impostazioni della pagina", () => {
-  const dati = esempioSoloOre();
-  dati.impostazioni.periodo = "settimane";
+  const dati = trentatreSettimane(esempioSoloOre());
   applicaScuola(dati, leggiOrarioScuola(ORARIO_SCUOLA, dati.impostazioni), "2026-12-11");
   assert.equal(dati.scuola.data, "2026-12-11");
   const r = residuiScuola(dati);
@@ -277,8 +250,7 @@ test("tutta la scuola: residui di ogni docente con le impostazioni della pagina"
 });
 
 test("tutta la scuola: modello, tabella per le sostituzioni, usa come mio", () => {
-  const dati = esempioSoloOre();
-  dati.impostazioni.periodo = "settimane";
+  const dati = trentatreSettimane(esempioSoloOre());
   applicaScuola(dati, leggiOrarioScuola(ORARIO_SCUOLA, dati.impostazioni));
   const modello = modelloScuola(dati);
   assert.deepEqual(modello[0].slice(0, 12), ["Docente", "Lun 1", "Lun 2", "Lun intervallo 1", "Lun 3", "Lun 4",
@@ -347,15 +319,4 @@ test("intervalli: i dati senza intervalli prendono quelli di partenza, vuoti", (
   assert.equal(settimana(dati).minuti, 90, "il conto non cambia");
   const copia = datiEsempio();
   assert.deepEqual(normalizzaDati(JSON.parse(JSON.stringify(copia))), copia);
-});
-
-test("periodo del conteggio: giorni di lezione dall'orario definitivo, tolte le feste", () => {
-  const imp = datiVuoti().impostazioni;
-  assert.equal(giorniNelPeriodo(imp), null, "senza date non si conta");
-  // Dicembre 2026 dal 1° al 31, settimana corta: 23 giorni feriali meno
-  // Immacolata (mar 8) e Natale e Santo Stefano (ven 25; il 26 è sabato).
-  Object.assign(imp, { inizio: "2026-12-01", fine: "2026-12-31", sospensioni: "23/12 - 6/1" });
-  assert.equal(giorniNelPeriodo(imp), 23 - 2, "le vacanze scritte qui non contano: vanno tra le voci");
-  imp.giorni = [...imp.giorni, "sab"];
-  assert.equal(giorniNelPeriodo(imp), 27 - 3);
 });
