@@ -23,7 +23,8 @@
 //       giorniLezione: 206,            // previsti dal calendario scolastico
 //       voci: [{ voce: "Santo patrono", giorni: 1 }, ...],  // giorni tolti
 //       settimane: 33,
-//       inizio: "2026-09-14", fine: "2027-06-08",
+//       inizio: "2026-10-05", fine: "2027-06-08",  // periodo del conteggio: di solito
+//                                      // dall'orario definitivo all'ultimo giorno di lezione
 //       sospensioni: "23/12 - 6/1 vacanze di Natale\n...",
 //       festeNazionali: true,
 //     },
@@ -329,6 +330,15 @@ export function giorniDiLezione(impostazioni) {
     conteggio[codice] += 1;
   }
   return { conteggio, tolti, errori, valido: true };
+}
+
+// Giorni di lezione nel periodo del conteggio (dal giorno dell'orario
+// definitivo all'ultimo giorno di lezione), tolte solo le feste nazionali:
+// vacanze e chiusure si tolgono poi a mano, voce per voce. null senza date.
+export function giorniNelPeriodo(impostazioni) {
+  const g = giorniDiLezione({ ...impostazioni, sospensioni: "", festeNazionali: true });
+  if (!g.valido) return null;
+  return Object.values(g.conteggio).reduce((s, n) => s + n, 0);
 }
 
 // ---------------------------------------------------------------------------

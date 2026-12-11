@@ -16,7 +16,31 @@ la pagina: non vengono inviati a nessun server. Per ritrovarli altrove,
 
 ## Come si usa
 
-1. **Il mio orario**: in ogni ora in cui sei in servizio scrivi la classe, oppure `D`
+1. **Impostazioni e backup** (la prima scheda, da cui si parte): i giorni della
+   settimana, le ore al giorno, gli intervalli e, in *Anno scolastico*, i dati
+   dell'anno, che cambiano ogni anno e si prendono dal calendario scolastico della regione e dalle delibere del
+   Consiglio d'istituto.
+
+   Il **periodo del conteggio** (*Dal… Al…*) dice da quando a quando si contano i
+   residui: di solito dal giorno in cui parte l'orario definitivo, che non è il primo
+   giorno di scuola, fino all'ultimo giorno di lezione. Ci sono tre modi di contare:
+   - *Giorni di scuola dell'anno* (di partenza): i giorni di lezione previsti, poi i
+     giorni di sospensione voce per voce (santo patrono, ponti, elezioni…: le voci si
+     rinominano, si tolgono, se ne aggiungono). La pagina fa
+     *previsti − sospensioni = giorni effettivi* e li divide per i giorni di lezione
+     della settimana: 169 giorni con la settimana corta sono 33,8 settimane.
+     Se hai indicato il periodo, *Contali dalle date* scrive i giorni di lezione tra
+     le due date, tolte domeniche, sabati con la settimana corta e feste nazionali;
+     vacanze e chiusure del periodo si tolgono poi tra le sospensioni.
+   - *Un numero di settimane*, se la scuola ha deliberato un numero fisso (es. 33).
+   - *Calendario giorno per giorno*: le date del periodo, più le vacanze
+     una per riga (`23/12 - 6/1 vacanze di Natale`, `7/12 santo patrono`). Le feste
+     nazionali, Pasquetta compresa, si tolgono da sole, e si contano i lunedì,
+     martedì, … veri.
+
+   A settembre, *Inizia un nuovo anno scolastico*: l'orario resta, recuperi e giorni
+   dell'anno si azzerano (prima conviene esportare un backup).
+2. **Il mio orario**: in ogni ora in cui sei in servizio scrivi la classe, oppure `D`
    se sei a disposizione. Conta ogni casella piena. Nella colonna *min* c'è quanto
    dura ciascuna ora (di partenza 55): se nella tua scuola la 1ª dura 60 e l'ultima
    50, cambiale lì. L'ultima colonna mostra il residuo di ogni ora.
@@ -33,22 +57,6 @@ la pagina: non vengono inviati a nessun server. Per ritrovarli altrove,
    Ora della mensa (0 = nessuna) e ore al giorno si cambiano nelle
    impostazioni, come le ore dopo cui c'è l'intervallo (`2, 4`); chi aveva già salvato un
    orario da 6 ore o senza intervalli se li ritrova aggiunti, vuoti.
-2. **Impostazioni e backup → Anno scolastico**: i dati dell'anno, che cambiano ogni
-   anno e si prendono dal calendario scolastico della regione e dalle delibere del
-   Consiglio d'istituto. Ci sono tre modi di contare:
-   - *Giorni di scuola dell'anno* (di partenza): i giorni di lezione previsti, poi i
-     giorni di sospensione voce per voce (santo patrono, ponti, elezioni…: le voci si
-     rinominano, si tolgono, se ne aggiungono). La pagina fa
-     *previsti − sospensioni = giorni effettivi* e li divide per i giorni di lezione
-     della settimana: 169 giorni con la settimana corta sono 33,8 settimane.
-   - *Un numero di settimane*, se la scuola ha deliberato un numero fisso (es. 33).
-   - *Calendario giorno per giorno*: primo e ultimo giorno di lezione, più le vacanze
-     una per riga (`23/12 - 6/1 vacanze di Natale`, `7/12 santo patrono`). Le feste
-     nazionali, Pasquetta compresa, si tolgono da sole, e si contano i lunedì,
-     martedì, … veri.
-
-   A settembre, *Inizia un nuovo anno scolastico*: l'orario resta, recuperi e giorni
-   dell'anno si azzerano (prima conviene esportare un backup).
 3. **Il conto**: ogni passaggio, dai giorni effettivi alle settimane, fino alla
    tabella con il residuo di ogni giorno, quante volte si ripete e il totale.
 4. **Recuperi fatti**: ogni volta che recuperi (una supplenza, un'uscita
