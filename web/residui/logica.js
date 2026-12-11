@@ -27,6 +27,7 @@
 //     },
 //     orario: { lun: ["2B", "", "D", ...], ... },
 //     recuperi: [{ n, data, minuti, causale }],
+//     scuola: { data: "2026-12-11", docenti: [{ nome, orario }] },  // tutta la scuola
 //     ultimoBackup: "2026-12-11" | null,
 //   }
 //
@@ -35,6 +36,8 @@
 // Il residuo di un'ora è riferimento − durata: 60 − 55 = 5 minuti a debito.
 // Un'ora più lunga del riferimento (es. 65) dà minuti a credito, che si
 // sottraggono.
+
+import { interpretaOrario, intestazioneModello } from "../comune/orario.js";
 
 export const VERSIONE = 2;
 
@@ -45,7 +48,7 @@ export const NOMI_GIORNI = {
   gio: "Giovedì", ven: "Venerdì", sab: "Sabato",
 };
 
-export const MAX_ORE = 10;
+export const MAX_ORE = 12;
 
 // Voci di sospensione proposte la prima volta: si cambiano, tolgono, aggiungono.
 export const VOCI_PREDEFINITE = [
@@ -102,6 +105,7 @@ export function datiVuoti() {
     impostazioni,
     orario: orarioVuoto(impostazioni.oreGiorno),
     recuperi: [],
+    scuola: { data: null, docenti: [] },
     ultimoBackup: null,
   };
 }
@@ -154,11 +158,15 @@ export function residuoOra(impostazioni, ora) {
 // Quante ore e quanti minuti di residuo in ogni giorno della settimana.
 //   { giorni: { lun: { ore, minuti }, ... }, ore, minuti }
 export function settimana(dati) {
-  const imp = dati.impostazioni;
+  return settimanaDi(dati.impostazioni, dati.orario);
+}
+
+// Lo stesso conto per un orario qualunque (anche di un collega).
+export function settimanaDi(imp, orario) {
   const giorni = {};
   let ore = 0, minuti = 0;
   for (const g of imp.giorni) {
-    const celle = dati.orario[g] ?? [];
+    const celle = orario[g] ?? [];
     let oreG = 0, minG = 0;
     for (let i = 0; i < imp.oreGiorno; i++) {
       if (!String(celle[i] ?? "").trim()) continue;
@@ -312,7 +320,13 @@ export function giorniEffettivi(impostazioni) {
 // lezione effettivi. Il totale si arrotonda al minuto solo alla fine.
 export function calcola(dati) {
   const imp = dati.impostazioni;
-  const sett = settimana(dati);
+  return calcolaOrario(imp, dati.orario, dati.recuperi);
+}
+
+// Il conto dell'anno per un orario, con i recuperi indicati (nessuno per i
+// colleghi dell'elenco della scuola).
+export function calcolaOrario(imp, orario, recuperi = []) {
+  const sett = settimanaDi(imp, orario);
   const calendario = imp.periodo === "calendario" ? giorniDiLezione(imp) : null;
   const giorni = imp.periodo === "giorni" ? giorniEffettivi(imp) : null;
   const settimane = giorni ? giorni.settimane : Math.max(0, Number(imp.settimane) || 0);
@@ -322,7 +336,7 @@ export function calcola(dati) {
     return { giorno: g, ore, minutiGiorno: minuti, volte, minuti: minuti * volte };
   });
   const totale = Math.round(righe.reduce((s, r) => s + r.minuti, 0));
-  const recuperati = dati.recuperi.reduce((s, r) => s + r.minuti, 0);
+  const recuperati = recuperi.reduce((s, r) => s + r.minuti, 0);
   return {
     settimana: sett,
     righe,
@@ -405,6 +419,9 @@ export function cambiaOreGiorno(dati, n) {
     const celle = dati.orario[g] ?? [];
     dati.orario[g] = Array.from({ length: ore }, (_, i) => celle[i] ?? "");
   }
+  if (dati.scuola) {
+    for (const d of dati.scuola.docenti) d.orario = allunga(d.orario, ore);
+  }
 }
 
 // Ripulisce i dati letti dal browser o da un backup: valori mancanti o strani
@@ -462,8 +479,95 @@ export function normalizzaDati(grezzi) {
     impostazioni: imp,
     orario,
     recuperi,
+    scuola: normalizzaScuola(grezzi.scuola, imp.oreGiorno),
     ultimoBackup: /^\d{4}-\d{2}-\d{2}$/.test(grezzi.ultimoBackup ?? "") ? grezzi.ultimoBackup : null,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Tutta la scuola: l'orario di tutti i docenti, dallo stesso modello delle
+// sostituzioni (web/comune/orario.js), per vedere i residui di ciascuno.
+
+function normalizzaScuola(grezza, oreGiorno) {
+  const docenti = (Array.isArray(grezza?.docenti) ? grezza.docenti : [])
+    .filter((d) => d && String(d.nome ?? "").trim())
+    .map((d) => ({ nome: String(d.nome).trim().slice(0, 80), orario: allunga(d.orario, oreGiorno) }));
+  return { data: /^\d{4}-\d{2}-\d{2}$/.test(grezza?.data ?? "") ? grezza.data : null, docenti };
+}
+
+function allunga(orario, oreGiorno) {
+  return Object.fromEntries(GIORNI.map((g) => {
+    const celle = Array.isArray(orario?.[g]) ? orario[g] : [];
+    return [g, Array.from({ length: oreGiorno }, (_, i) => String(celle[i] ?? "").trim().slice(0, 20))];
+  }));
+}
+
+// Legge l'orario di tutti i docenti incollato o da file.
+//   { docenti: [{ nome, orario }], avvisi, oreGiorno }
+// Le colonne degli intervalli, se ci sono, si leggono e si ignorano: la
+// sorveglianza non cambia i residui.
+export function leggiOrarioScuola(testo, impostazioni) {
+  const imp = { ...impostazioni, intervalli: Array.from({ length: MAX_ORE }, (_, i) => i + 1) };
+  const { docenti, avvisi, oreGiorno } = interpretaOrario(testo, imp);
+  let ore = oreGiorno;
+  if (ore > MAX_ORE) {
+    avvisi.push(`Il file arriva alla ${ore}ª ora: tengo le prime ${MAX_ORE}.`);
+    ore = MAX_ORE;
+  }
+  return { docenti: docenti.map((d) => ({ nome: d.nome, orario: allunga(d.orario, ore) })), avvisi, oreGiorno: ore };
+}
+
+// Sostituisce l'elenco della scuola con quello letto. Se il file ha più ore al
+// giorno di quelle impostate, crescono anche quelle (e l'orario personale).
+export function applicaScuola(dati, letti, data = oggi()) {
+  if (letti.oreGiorno > dati.impostazioni.oreGiorno) cambiaOreGiorno(dati, letti.oreGiorno);
+  const ore = dati.impostazioni.oreGiorno;
+  dati.scuola = {
+    data,
+    docenti: [...letti.docenti]
+      .sort((a, b) => a.nome.localeCompare(b.nome, "it", { sensitivity: "base" }))
+      .map((d) => ({ nome: d.nome, orario: allunga(d.orario, ore) })),
+  };
+}
+
+// I residui di ogni docente con le impostazioni della pagina (durate, mensa,
+// giorni dell'anno). { righe: [{ nome, ore, settimana, totale }], totale, valido }
+export function residuiScuola(dati) {
+  const imp = dati.impostazioni;
+  let valido = true;
+  const righe = dati.scuola.docenti.map((d, i) => {
+    const c = calcolaOrario(imp, d.orario);
+    valido = c.valido;
+    return { i, nome: d.nome, ore: c.settimana.ore, settimana: c.settimana.minuti, totale: c.totale };
+  });
+  if (!righe.length) valido = calcolaOrario(imp, {}).valido;
+  return { righe, totale: righe.reduce((s, r) => s + r.totale, 0), valido };
+}
+
+// Modello da scaricare e compilare in Excel: stessa intestazione delle
+// sostituzioni, con i docenti già caricati (o una riga d'esempio).
+export function modelloScuola(dati) {
+  const imp = dati.impostazioni;
+  const righe = [intestazioneModello(imp)];
+  for (const d of dati.scuola.docenti) {
+    righe.push([d.nome, ...imp.giorni.flatMap((g) =>
+      Array.from({ length: imp.oreGiorno }, (_, o) => d.orario[g]?.[o] ?? ""))]);
+  }
+  return righe;
+}
+
+// Le ore da recuperare nell'anno, nel formato che la pagina delle
+// sostituzioni importa ("Ore da recuperare": nome · ore:minuti).
+export function tabellaPerSostituzioni(dati) {
+  const { righe } = residuiScuola(dati);
+  const oreMinuti = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+  return [["Docente", "Ore da recuperare (ore:minuti)"], ...righe.map((r) => [r.nome, oreMinuti(Math.max(0, r.totale))])];
+}
+
+// Copia l'orario di un docente dell'elenco nel proprio orario.
+export function usaComeMio(dati, indice) {
+  const d = dati.scuola.docenti[indice];
+  if (d) dati.orario = allunga(d.orario, dati.impostazioni.oreGiorno);
 }
 
 // Un orario di esempio da 18 ore del mattino, con ore da 55 minuti, e un anno con 172

@@ -6,7 +6,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  datiVuoti, datiEsempio, nomeOra, giorniEffettivi, nuovoAnno, annoScolasticoDi, normalizzaDati, cambiaOreGiorno, settimana, calcola,
+  datiVuoti, datiEsempio, nomeOra, leggiOrarioScuola, applicaScuola, residuiScuola,
+  modelloScuola, tabellaPerSostituzioni, usaComeMio, giorniEffettivi, nuovoAnno, annoScolasticoDi, normalizzaDati, cambiaOreGiorno, settimana, calcola,
   residuoOra, leggiMinuti, formattaMinuti, inUnita, durataTipica, pasqua, festeNazionali,
   leggiData, leggiSospensioni, giorniDiLezione, registraRecupero, eliminaRecupero, registroRecuperi,
 } from "../../web/residui/logica.js";
@@ -198,7 +199,7 @@ test("normalizzazione di un backup", () => {
     orario: { lun: ["1A"] }, recuperi: [{ data: "ieri", minuti: 5 }],
   });
   assert.deepEqual(strani.impostazioni.giorni, ["lun", "mar", "mer", "gio", "ven"]);
-  assert.equal(strani.impostazioni.oreGiorno, 10);
+  assert.equal(strani.impostazioni.oreGiorno, 12);
   assert.equal(strani.impostazioni.durate[0], 55);
   assert.equal(strani.impostazioni.periodo, "giorni");
   assert.equal(strani.impostazioni.voci.length, 3, "senza voci tornano quelle predefinite");
@@ -230,4 +231,65 @@ test("i dati della prima versione (6 ore) si allungano fino alla 9ª", () => {
   assert.equal(dati.impostazioni.oraMensa, 7);
   assert.equal(dati.orario.lun.length, 9);
   assert.equal(settimana(dati).ore, 18, "il conto non cambia");
+});
+
+// Lo stesso modello dell'orario delle sostituzioni, con mensa, intervallo e
+// pomeriggio.
+const ORARIO_SCUOLA = [
+  "Docente\tLun 1\tLun 2\tLun intervallo 1\tLun 7 (mensa)\tLun 8\tMar 1",
+  "B. C.\t1A\t2B MAT\tcortile\tMensa 2A\t2A\tD",
+  "A. R.\t\t3C\t\t\t\t1A",
+].join("\n");
+
+test("tutta la scuola: si legge il modello delle sostituzioni", () => {
+  const dati = datiEsempio();
+  const letti = leggiOrarioScuola(ORARIO_SCUOLA, dati.impostazioni);
+  assert.deepEqual(letti.avvisi, [], "l'intervallo si legge senza avvisi");
+  assert.deepEqual(letti.docenti.map((d) => d.nome), ["B. C.", "A. R."]);
+  assert.deepEqual(letti.docenti[0].orario.lun.slice(0, 9), ["1A", "2B", "", "", "", "", "2A", "2A", ""]);
+  assert.equal(letti.docenti[0].orario.mar[0], "D");
+});
+
+test("tutta la scuola: residui di ogni docente con le impostazioni della pagina", () => {
+  const dati = datiEsempio();
+  dati.impostazioni.periodo = "settimane";
+  applicaScuola(dati, leggiOrarioScuola(ORARIO_SCUOLA, dati.impostazioni), "2026-12-11");
+  assert.equal(dati.scuola.data, "2026-12-11");
+  const r = residuiScuola(dati);
+  assert.deepEqual(r.righe.map((x) => [x.nome, x.ore, x.settimana, x.totale]), [
+    ["A. R.", 2, 10, 330], // in ordine alfabetico
+    ["B. C.", 5, 25, 825], // mensa e 8ª contano, la D pure
+  ]);
+  assert.equal(r.totale, 1155);
+  assert.ok(r.valido);
+  dati.impostazioni.durate[6] = 60; // mensa da 60 minuti
+  assert.equal(residuiScuola(dati).righe[1].settimana, 20);
+});
+
+test("tutta la scuola: modello, tabella per le sostituzioni, usa come mio", () => {
+  const dati = datiEsempio();
+  dati.impostazioni.periodo = "settimane";
+  applicaScuola(dati, leggiOrarioScuola(ORARIO_SCUOLA, dati.impostazioni));
+  const modello = modelloScuola(dati);
+  assert.deepEqual(modello[0].slice(0, 9), ["Docente", "Lun 1", "Lun 2", "Lun 3", "Lun 4", "Lun 5", "Lun 6", "Lun 7 (mensa)", "Lun 8"]);
+  assert.equal(modello[0].length, 1 + 5 * 9);
+  assert.deepEqual(modello[2].slice(0, 3), ["B. C.", "1A", "2B"]);
+  // Riletto, il modello dà lo stesso orario.
+  const riletto = leggiOrarioScuola(modello.map((r) => r.join("\t")).join("\n"), dati.impostazioni);
+  assert.deepEqual(riletto.docenti.map((d) => d.orario), dati.scuola.docenti.map((d) => d.orario));
+  assert.deepEqual(tabellaPerSostituzioni(dati), [
+    ["Docente", "Ore da recuperare (ore:minuti)"], ["A. R.", "5:30"], ["B. C.", "13:45"],
+  ]);
+  usaComeMio(dati, 1);
+  assert.equal(settimana(dati).ore, 5);
+});
+
+test("tutta la scuola: un file con più ore allunga le ore al giorno", () => {
+  const dati = datiEsempio();
+  applicaScuola(dati, leggiOrarioScuola("Docente;Lun 10\nA. R.;1A", dati.impostazioni));
+  assert.equal(dati.impostazioni.oreGiorno, 10);
+  assert.equal(dati.orario.lun.length, 10);
+  assert.equal(dati.scuola.docenti[0].orario.lun[9], "1A");
+  const copia = normalizzaDati(JSON.parse(JSON.stringify(dati)));
+  assert.deepEqual(copia.scuola, dati.scuola, "l'elenco della scuola resta nel backup");
 });
