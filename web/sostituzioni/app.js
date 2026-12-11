@@ -8,8 +8,8 @@ import {
   annullaSostituzione, registraMovimento, eliminaMovimento, registroDocente, riepilogoDocenti,
   nomeOra, normalizzaIntervalli, durataOra, leggiMinuti, formattaMinuti, minutiInOre, interpretaElenco, aggiungiDocenti, interpretaOrario, interpretaResidui,
   applicaOrario, applicaResidui, modelloOrario, modelloResidui,
-} from "./logica.js";
-import { datiEsempio } from "./esempio.js";
+} from "./logica.js?v=__VERSIONE__";
+import { datiEsempio } from "./esempio.js?v=__VERSIONE__";
 
 const CHIAVE = "eureka-sostituzioni";
 const GIORNI_SENZA_BACKUP = 7;

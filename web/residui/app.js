@@ -8,7 +8,7 @@ import {
   registraRecupero, eliminaRecupero, registroRecuperi, giorniEffettivi, nuovoAnno, oggi,
   durataIntervallo, cambiaIntervalli,
   leggiOrarioScuola, applicaScuola, residuiScuola, modelloScuola, tabellaPerSostituzioni, usaComeMio,
-} from "./logica.js";
+} from "./logica.js?v=__VERSIONE__";
 
 const CHIAVE = "eureka-residui";
 

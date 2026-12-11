@@ -31,7 +31,7 @@
 
 import {
   leggiTabella, INTESTAZIONE, cellaImportata, interpretaOrario, intestazioneModello,
-} from "../comune/orario.js";
+} from "../comune/orario.js?v=__VERSIONE__";
 
 // La lettura degli orari è comune a più mini app (web/comune/orario.js): resta
 // esportata anche da qui per chi la usava già.

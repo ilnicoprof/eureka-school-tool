@@ -45,7 +45,7 @@
 // Conta la casella dell'intervallo piena (la classe o il luogo sorvegliato),
 // come nel modello d'orario delle sostituzioni ("Lun intervallo 1").
 
-import { interpretaOrario, intestazioneModello } from "../comune/orario.js";
+import { interpretaOrario, intestazioneModello } from "../comune/orario.js?v=__VERSIONE__";
 
 export const VERSIONE = 3;
 

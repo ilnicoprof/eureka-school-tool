@@ -1,7 +1,7 @@
 // Dati inventati per provare la pagina e per i test. Solo iniziali, nessun
 // riferimento a persone o scuole reali.
 
-import { GIORNI, impostazioniPredefinite, giornataVuota, oggi } from "./logica.js";
+import { GIORNI, impostazioniPredefinite, giornataVuota, oggi } from "./logica.js?v=__VERSIONE__";
 
 // Una giornata tipo per docente, ripetuta uguale dal lunedì al venerdì:
 // sei ore, "-" = libero, "D" = a disposizione, altrimenti la classe. Il lunedì e
