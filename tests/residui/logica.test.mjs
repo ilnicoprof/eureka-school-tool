@@ -10,7 +10,7 @@ import {
   modelloScuola, tabellaPerSostituzioni, usaComeMio, giorniEffettivi, nuovoAnno, annoScolasticoDi, normalizzaDati, cambiaOreGiorno, settimana, calcola,
   residuoOra, leggiMinuti, formattaMinuti, inUnita, durataTipica, pasqua, festeNazionali,
   leggiData, leggiSospensioni, giorniDiLezione, registraRecupero, eliminaRecupero, registroRecuperi,
-  intervalliVuoti, cambiaIntervalli, durataIntervallo,
+  intervalliVuoti, cambiaIntervalli, durataIntervallo, giorniNelPeriodo,
 } from "../../web/residui/logica.js";
 
 // L'esempio senza le due sorveglianze all'intervallo: per i test che guardano
@@ -347,4 +347,15 @@ test("intervalli: i dati senza intervalli prendono quelli di partenza, vuoti", (
   assert.equal(settimana(dati).minuti, 90, "il conto non cambia");
   const copia = datiEsempio();
   assert.deepEqual(normalizzaDati(JSON.parse(JSON.stringify(copia))), copia);
+});
+
+test("periodo del conteggio: giorni di lezione dall'orario definitivo, tolte le feste", () => {
+  const imp = datiVuoti().impostazioni;
+  assert.equal(giorniNelPeriodo(imp), null, "senza date non si conta");
+  // Dicembre 2026 dal 1° al 31, settimana corta: 23 giorni feriali meno
+  // Immacolata (mar 8) e Natale e Santo Stefano (ven 25; il 26 è sabato).
+  Object.assign(imp, { inizio: "2026-12-01", fine: "2026-12-31", sospensioni: "23/12 - 6/1" });
+  assert.equal(giorniNelPeriodo(imp), 23 - 2, "le vacanze scritte qui non contano: vanno tra le voci");
+  imp.giorni = [...imp.giorni, "sab"];
+  assert.equal(giorniNelPeriodo(imp), 27 - 3);
 });

@@ -274,3 +274,15 @@ segnaposto resta com'è e tutto funziona lo stesso.
 Il workflow pubblica in due fasi (*prepara* e *pubblica*), come nel modello di
 GitHub: con una sola, la pubblicazione ogni tanto cercava la cartella caricata
 prima che GitHub l'avesse registrata, e falliva.
+
+## Residui: si parte dalle impostazioni e da un periodo
+
+Il calcolo dipende dal calendario dell'anno e dalla struttura delle ore (intervalli,
+mensa), che vanno decisi prima di scrivere l'orario: per questo *Impostazioni e
+backup* è la prima scheda, e la pagina si apre lì finché l'orario è vuoto.
+
+I residui di solito si contano dall'orario definitivo, che arriva qualche settimana
+dopo l'inizio delle lezioni. Il periodo del conteggio (*Dal… Al…*) vale per tutti e
+tre i modi di contare: nel calendario giorno per giorno delimita i giorni, con i
+giorni di scuola permette di contarli dalle date (feste nazionali escluse, il resto
+resta tra le sospensioni, perché vacanze e ponti cambiano da regione a regione).
