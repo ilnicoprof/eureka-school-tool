@@ -36,13 +36,13 @@ test("assenza di un giorno intero: proposta ora per ora", () => {
   const r = proponi(datiEsempio(), giornata(["d1"]));
   assert.deepEqual(sintesi(r), [
     [1, "1A", null],      // alla 1ª nessuno è a scuola e libero
-    [2, "1A", "S. T."],   // a disposizione, stessa classe e disciplina
-    [3, "2A", "S. T."],   // ancora a disposizione: seconda sostituzione del giorno
-    [5, "3A", "P. D."],   // S. T. ha raggiunto il tetto di 2; P. D. in ora buca, eccedente
-    [6, "3A", "L. B."],   // si ferma un'ora in più per recuperare: ne ha 2, F. P. solo 1
+    [2, "1A", "S. T."],   // nessuno con ore da recuperare: S. T. è a disposizione
+    [3, "2A", "L. B."],   // 2 ore da recuperare: passa davanti a S. T. a disposizione
+    [5, "3A", "S. T."],   // nessuno con ore da recuperare libero: torna S. T.
+    [6, "3A", "E. M."],   // 2 ore da recuperare; L. B. ne ha ormai 1, F. P. 1
   ]);
-  assert.equal(r.ore[3].scelto.tipo, "eccedente");
-  assert.equal(r.ore[4].scelto.tipo, "recupero");
+  assert.equal(r.ore[2].scelto.tipo, "recupero");
+  assert.equal(r.ore[3].scelto.tipo, "disposizione");
   assert.match(r.ore[1].scelto.motivo, /a disposizione/);
   assert.match(r.ore[1].scelto.motivo, /insegna in 1A/);
   assert.match(r.avvisi.join(), /Un'ora resta senza/);
@@ -51,8 +51,8 @@ test("assenza di un giorno intero: proposta ora per ora", () => {
 test("le alternative seguono l'ordine dei criteri", () => {
   const r = proponi(datiEsempio(), giornata(["d1"]));
   const sesta = r.ore.find((o) => o.ora === 6);
-  // L. B. ed E. M. hanno 2 ore da recuperare, ma L. B. insegna in 3A; F. P. ne ha 1.
-  assert.deepEqual(sesta.candidati.map((c) => c.nome), ["L. B.", "E. M.", "F. P."]);
+  // E. M. ha 2 ore da recuperare; L. B. (sceso a 1 dopo la 3ª) insegna in 3A, F. P. no.
+  assert.deepEqual(sesta.candidati.map((c) => c.nome), ["E. M.", "L. B.", "F. P."]);
 });
 
 test("chi è libero ma senza ore da recuperare non viene proposto", () => {
@@ -248,31 +248,40 @@ test("regola base: solo chi ha ore da recuperare", () => {
   ]);
 });
 
-test("a disposizione con ore da recuperare: recupera ed è preferito", () => {
+test("a parità di ore da recuperare passa chi è a disposizione", () => {
   const dati = datiBase();
-  residui(dati, { d6: 2 });
+  residui(dati, { d6: 3 });
   const r = proponi(dati, giornata(["d1"]));
-  // Alla 3ª S. T. (a disposizione, 1 ora rimasta dopo la 2ª) passa davanti a
-  // L. B. in ora buca, che pure ne ha 2.
+  // Alla 3ª S. T. (a disposizione, 2 ore rimaste dopo la 2ª) e L. B. (ora buca)
+  // hanno 2 ore da recuperare a testa: passa chi è a disposizione, e recupera.
   const terza = r.ore.find((o) => o.ora === 3);
   assert.equal(terza.scelto.nome, "S. T.");
   assert.equal(terza.scelto.tipo, "recupero");
-  assert.match(terza.scelto.motivo, /a disposizione, 1 ora da recuperare/);
+  assert.match(terza.scelto.motivo, /a disposizione, 2 ore da recuperare/);
+
+  // Con più ore da recuperare, invece, L. B. passa davanti.
+  residui(dati, { d6: 2 });
+  assert.equal(proponi(dati, giornata(["d1"])).ore.find((o) => o.ora === 3).scelto.nome, "L. B.");
 });
 
-test("chi è già a scuola passa davanti a chi si ferma apposta", () => {
+test("prima chi ha più ore da recuperare, poi chi è già a scuola", () => {
   const dati = datiBase();
   residui(dati, { d1: 1, d4: 3 });
   // L. B. assente alla 4ª (1A): M. R. è in ora buca, A. C. ha finito alla 3ª.
   const g = giornata([{ docente: "d2", ore: [4] }]);
   let r = proponi(dati, g);
-  assert.equal(r.ore[0].scelto.nome, "M. R.");
+  assert.deepEqual(r.ore[0].candidati.map((c) => c.nome), ["A. C.", "M. R."]);
+
+  // A parità di ore da recuperare, chi è già a scuola passa davanti.
+  residui(dati, { d1: 3 });
+  r = proponi(dati, g);
   assert.deepEqual(r.ore[0].candidati.map((c) => c.nome), ["M. R.", "A. C."]);
 
-  // Mettendo prima le ore da recuperare vince chi ne ha di più.
-  dati.impostazioni.criteri = ["residui", "presenza"];
+  // Mettendo "già a scuola" per primo conta solo la presenza.
+  residui(dati, { d1: 1 });
+  dati.impostazioni.criteri = ["presenza", "residui"];
   r = proponi(dati, g);
-  assert.equal(r.ore[0].scelto.nome, "A. C.");
+  assert.equal(r.ore[0].scelto.nome, "M. R.");
 
   // Senza "si ferma un'ora in più" A. C. non è proponibile.
   dati.impostazioni.presenza.dopo = false;

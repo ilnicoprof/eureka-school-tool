@@ -84,7 +84,7 @@ export function impostazioniPredefinite() {
     },
     // Docenti di sostegno: "mai", "residui" (solo con ore da recuperare), "come-altri".
     sostegno: "residui",
-    criteri: ["presenza", "disposizione", "residui", "classe", "disciplina", "equita"],
+    criteri: ["residui", "presenza", "disposizione", "classe", "disciplina", "equita"],
     // Nel foglio da affiggere si indica anche chi è assente? Di norma no.
     stampaAssente: false,
   };

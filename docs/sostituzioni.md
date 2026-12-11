@@ -92,9 +92,9 @@ curricolare.
 
 **In che ordine.** Tra chi può essere proposto, di base:
 
-1. già a scuola (ora buca), prima di chi si ferma o deve entrare apposta;
-2. a disposizione in quell'ora;
-3. con ore da recuperare, prima chi ne ha di più;
+1. con ore da recuperare, prima chi ne ha di più;
+2. già a scuola (ora buca), prima di chi si ferma o deve entrare apposta;
+3. a disposizione in quell'ora;
 4. insegna in quella classe;
 5. insegna la stessa disciplina dell'assente;
 6. ha fatto meno sostituzioni nel mese;
