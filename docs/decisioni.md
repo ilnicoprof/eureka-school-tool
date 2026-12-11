@@ -227,6 +227,8 @@ anno* tiene l'orario e azzera recuperi e giorni.
 
 ## Residui: settimane fisse o calendario vero
 
+*Superata: vedi «Residui: un solo modo di contare l'anno».*
+
 Altre scuole deliberano il conto come *residuo settimanale × numero di settimane*
 (spesso 33): resta come seconda possibilità. Come terza la pagina conta quante volte
 cade davvero ogni giorno della settimana tra il primo e l'ultimo giorno di lezione,
@@ -275,6 +277,22 @@ Il workflow pubblica in due fasi (*prepara* e *pubblica*), come nel modello di
 GitHub: con una sola, la pubblicazione ogni tanto cercava la cartella caricata
 prima che GitHub l'avesse registrata, e falliva.
 
+## Residui: un solo modo di contare l'anno
+
+All'inizio c'erano tre modi di contare i giorni (giorni previsti meno sospensioni,
+un numero fisso di settimane, un calendario con le vacanze scritte riga per riga).
+Erano troppi, e il primo chiedeva un numero di giorni previsti che non coincideva
+con il periodo dell'orario definitivo. Ora il modo è uno solo, nell'ordine in cui
+si compila: i giorni di sospensione voce per voce, le due date del periodo (la
+pagina conta i giorni feriali tra le due, tolte le feste nazionali), e in fondo un
+riquadro con i giorni di lezione e le ore da recuperare, che si aggiorna mentre si
+scrive.
+
+Le feste nazionali si tolgono da sole perché sono uguali in tutta Italia; vacanze,
+patrono e ponti cambiano da regione a regione e da scuola a scuola, quindi restano
+tra le voci. Dai backup vecchi si tengono le voci e le date; i giorni previsti e il
+modo di contare si perdono.
+
 ## Residui: si parte dalle impostazioni e da un periodo
 
 Il calcolo dipende dal calendario dell'anno e dalla struttura delle ore (intervalli,
@@ -282,7 +300,5 @@ mensa), che vanno decisi prima di scrivere l'orario: per questo *Impostazioni e
 backup* è la prima scheda, e la pagina si apre lì finché l'orario è vuoto.
 
 I residui di solito si contano dall'orario definitivo, che arriva qualche settimana
-dopo l'inizio delle lezioni. Il periodo del conteggio (*Dal… Al…*) vale per tutti e
-tre i modi di contare: nel calendario giorno per giorno delimita i giorni, con i
-giorni di scuola permette di contarli dalle date (feste nazionali escluse, il resto
-resta tra le sospensioni, perché vacanze e ponti cambiano da regione a regione).
+dopo l'inizio delle lezioni. Il periodo del conteggio (*Dal… Al…*) dice tra
+quali date si contano i giorni feriali.

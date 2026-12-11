@@ -6,7 +6,7 @@ import {
   datiVuoti, datiEsempio, intervalliVuoti, nomeOra, normalizzaDati, orarioVuoto, cambiaOreGiorno,
   leggiMinuti, formattaMinuti, residuoOra, settimana, calcola, inUnita, durataTipica,
   registraRecupero, eliminaRecupero, registroRecuperi, giorniEffettivi, nuovoAnno, oggi,
-  durataIntervallo, cambiaIntervalli, giorniNelPeriodo,
+  durataIntervallo, cambiaIntervalli,
   leggiOrarioScuola, applicaScuola, residuiScuola, modelloScuola, tabellaPerSostituzioni, usaComeMio,
 } from "./logica.js?v=__VERSIONE__";
 
@@ -67,12 +67,8 @@ function scarica(nome, contenuto, tipo) {
 // 40,6 con la virgola, al massimo un decimale.
 const numero = (n) => n.toLocaleString("it-IT", { maximumFractionDigits: 1 });
 
-// "35 lunedì", "1 sabato", "33 settimane", "40,6 settimane".
-function volte(n, giorno) {
-  if (imp().periodo !== "calendario") return `${numero(n)} ${n === 1 ? "settimana" : "settimane"}`;
-  const nome = NOMI_GIORNI[giorno].toLowerCase();
-  return `${n} ${giorno === "sab" && n !== 1 ? "sabati" : nome}`;
-}
+// "33 settimane", "40,6 settimane".
+const volte = (n) => `${numero(n)} ${n === 1 ? "settimana" : "settimane"}`;
 
 // "27 ore da 55 min e 25 min"
 function inOreDi(minuti) {
@@ -88,16 +84,9 @@ const annoScolastico = () => imp().anno;
 // Una riga che dice come si è contato l'anno, per il riepilogo e la stampa.
 function comeSiConta(c) {
   const i = imp();
-  if (i.periodo === "giorni") {
-    const g = c.giorni;
-    const dal = i.inizio && i.fine ? `dal ${dataBreve(i.inizio)} al ${dataBreve(i.fine)}: ` : "";
-    return `${dal}${g.previsti} giorni previsti − ${g.tolti} di sospensione = ${g.effettivi} giorni di lezione,
-      cioè ${numero(g.settimane)} settimane da ${i.giorni.length} giorni`;
-  }
-  if (i.periodo === "settimane") {
-    return `${i.inizio && i.fine ? `dal ${dataBreve(i.inizio)} al ${dataBreve(i.fine)}: ` : ""}${i.settimane} settimane`;
-  }
-  return `dal ${dataBreve(i.inizio || oggi())} al ${dataBreve(i.fine || oggi())}, tolte feste e sospensioni`;
+  const g = c.giorni;
+  return `dal ${dataBreve(i.inizio)} al ${dataBreve(i.fine)}: ${g.feriali} giorni feriali − ${g.tolti} di sospensione
+    = ${g.effettivi} giorni di lezione, cioè ${numero(g.settimane)} settimane da ${i.giorni.length} giorni`;
 }
 
 const orarioVuotoDavvero = () => !settimana(dati).ore;
@@ -141,23 +130,31 @@ function disegnaRiepilogo() {
       <div>${settimanaCredito ? "A credito a settimana" : "A settimana"}<span>${esc(formattaMinuti(Math.abs(c.settimana.minuti)))}</span>
         ${c.settimana.ore} ${c.settimana.ore === 1 ? "ora" : "ore"} di servizio</div>
       <div>Nell'anno<span>${esc(anno)}</span>
-        ${!c.valido ? "mancano i giorni dell'anno"
-          : imp().periodo === "giorni" ? `in ${c.giorni.effettivi} giorni di lezione`
-          : imp().periodo === "settimane" ? `in ${imp().settimane} settimane` : "dal calendario"}</div>
+        ${c.valido ? `in ${c.giorni.effettivi} giorni di lezione` : "mancano i giorni dell'anno"}</div>
       <div>Già recuperati<span>${esc(formattaMinuti(c.recuperati))}</span>
         ${dati.recuperi.length} ${dati.recuperi.length === 1 ? "recupero" : "recuperi"}</div>
       <div>${credito ? "Recuperato in più" : "Da recuperare"}<span>${esc(saldo)}</span>
         ${c.valido && c.saldo > 0 ? `pari a ${esc(inOreDi(c.saldo))}` : c.valido ? "sei in pari" : "&nbsp;"}</div>
     </div>
-    ${c.valido ? "" : `<p class="avviso">Per il conto dell'anno servono i giorni di lezione del ${esc(imp().anno)}:
-      <button type="button" class="link" data-azione="scheda" data-scheda="impostazioni">inseriscili nelle impostazioni</button>.</p>`}`;
+    ${c.valido ? "" : `<p class="avviso">Per il conto dell'anno servono le date del periodo del conteggio:
+      <button type="button" class="link" data-azione="scheda" data-scheda="impostazioni">inseriscile nelle impostazioni</button>.</p>`}`;
 }
 
-// Il conto dei giorni sotto le sospensioni: si riscrive anche mentre si digita.
-function giorniEffettiviHtml(i) {
-  const g = giorniEffettivi(i);
-  return `${g.previsti} − ${g.tolti} = <b>${g.effettivi}</b>
-    <span class="nota">giorni, cioè ${numero(g.settimane)} settimane da ${i.giorni.length} giorni</span>`;
+// Il riquadro con i giorni di lezione e le ore da recuperare che ne vengono:
+// si riscrive anche mentre si digitano i giorni di sospensione.
+function totaleGiorniHtml() {
+  const i = imp();
+  const c = calcola(dati);
+  const g = c.giorni;
+  if (!g.date) {
+    return `<p class="nota-mano">Indica le due date del periodo: qui compariranno i giorni di lezione.</p>`;
+  }
+  return `
+    <p class="conto-giorni">${g.feriali} giorni feriali − ${g.tolti} di sospensione =
+      <span class="grande">${g.effettivi}</span> giorni di lezione</p>
+    <p>cioè ${numero(g.settimane)} settimane da ${i.giorni.length} giorni.
+      ${c.settimana.ore ? `Con il tuo orario fanno <b>${esc(formattaMinuti(c.totale))}</b> da recuperare nell'anno.`
+        : "Il residuo dell'anno compare quando scrivi il tuo orario."}</p>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -286,18 +283,14 @@ function disegnaAnno() {
   const i = imp();
   const c = calcola(dati);
   const g = c.giorni;
-  const spiegazione = i.periodo === "giorni"
-    ? `<ol class="passi">
-        <li>Giorni di lezione: ${g.previsti} previsti − ${g.tolti} di sospensione = <b>${g.effettivi}</b>.</li>
+  const spiegazione = `<ol class="passi">
+        <li>Giorni di lezione dal ${esc(dataBreve(i.inizio))} al ${esc(dataBreve(i.fine))}:
+          ${g.feriali} feriali − ${g.tolti} di sospensione = <b>${g.effettivi}</b>.</li>
         <li>La tua settimana ha ${i.giorni.length} giorni di lezione: ${g.effettivi} ÷ ${i.giorni.length} =
           <b>${numero(g.settimane)} settimane</b>.</li>
         <li>Ogni giorno della settimana conta ${numero(g.settimane)} volte: il residuo di ciascun giorno per
           ${numero(g.settimane)}, come nella tabella.</li>
-      </ol>`
-    : i.periodo === "settimane"
-      ? `<p>Ogni giorno della settimana conta ${i.settimane} volte, una per settimana.</p>`
-      : `<p>Ogni giorno della settimana conta quante volte cade davvero tra il primo e l'ultimo giorno di
-          lezione, tolte feste e vacanze.</p>`;
+      </ol>`;
 
   const conto = !c.valido
     ? `<p class="nota-mano">Mancano i giorni di lezione del ${esc(i.anno)}.</p>
@@ -310,7 +303,7 @@ function disegnaAnno() {
             <th scope="col">Quante volte</th><th scope="col">Totale</th></tr></thead>
           <tbody>${c.righe.map((r) => `
             <tr><td>${NOMI_GIORNI[r.giorno]}</td><td>${r.ore}</td><td>${r.intervalli}</td><td>${esc(formattaMinuti(r.minutiGiorno))}</td>
-              <td>× ${esc(volte(r.volte, r.giorno))}</td><td><b>${esc(formattaMinuti(r.minuti))}</b></td></tr>`).join("")}
+              <td>× ${esc(volte(r.volte))}</td><td><b>${esc(formattaMinuti(r.minuti))}</b></td></tr>`).join("")}
           </tbody>
           <tfoot><tr><th scope="row" colspan="5">Nell'anno</th><td><b>${esc(formattaMinuti(c.totale))}</b></td></tr></tfoot>
         </table>
@@ -321,30 +314,28 @@ function disegnaAnno() {
     <div class="pannello">
       <h2>Il conto dell'anno ${esc(i.anno)}, passo per passo</h2>
       ${conto}
-      <p class="nota">I giorni dell'anno e il modo di contarli si cambiano in
+      <p class="nota">Il periodo e i giorni di sospensione si cambiano in
         <button type="button" class="link" data-azione="scheda" data-scheda="impostazioni">Impostazioni</button>.</p>
     </div>`;
 }
 
-// Il riquadro dei dati dell'anno, nelle impostazioni.
+// Il riquadro dei dati dell'anno, nelle impostazioni, nell'ordine in cui si
+// compila: sospensioni, periodo, e in fondo il totale dei giorni.
 function pannelloAnno() {
   const i = imp();
-  const c = calcola(dati);
-  const cal = i.periodo === "calendario" ? c.calendario : null;
-  const modo = (valore, testo) => `<button type="button" class="chip" data-azione="periodo"
-    data-valore="${valore}" aria-pressed="${i.periodo === valore}">${testo}</button>`;
+  const f = giorniEffettivi(i);
+  return `
+    <div class="pannello">
+      <h2>Anno scolastico</h2>
+      <p class="nota">Questi dati cambiano ogni anno: li trovi nel calendario scolastico della regione e
+        nelle delibere del Consiglio d'istituto.</p>
+      <label class="campo">Anno scolastico
+        <input type="text" maxlength="7" data-cambia="anno" value="${esc(i.anno)}" placeholder="2026/27"></label>
 
-  const nelPeriodo = giorniNelPeriodo(i);
-  const dettaglio = i.periodo === "giorni" ? `
-      <label class="campo">Giorni di lezione ${nelPeriodo === null ? "previsti dal calendario scolastico" : "nel periodo del conteggio"}
-        <input type="number" min="0" max="366" data-cambia="giorniLezione" value="${i.giorniLezione || ""}" placeholder="es. 206"></label>
-      ${nelPeriodo === null
-        ? `<p class="nota">Contali come li fa la tua scuola: con la settimana corta i sabati non sono giorni di lezione.</p>`
-        : `<div class="azioni"><button type="button" class="secondario" data-azione="conta-periodo">Contali dalle date: ${nelPeriodo} giorni</button></div>
-           <p class="nota">Sono i giorni di lezione dal ${esc(dataBreve(i.inizio))} al ${esc(dataBreve(i.fine))}
-             (${i.giorni.length} giorni a settimana), tolte le feste nazionali. Qui sotto togli vacanze e
-             chiusure che cadono nel periodo: vacanze di Natale e di Pasqua, patrono, ponti…</p>`}
-      <h3>Giorni di sospensione</h3>
+      <h3>1. Giorni di sospensione</h3>
+      <p class="nota">Conta solo i giorni in cui avresti avuto lezione: niente domeniche, niente sabati
+        con la settimana corta, e niente feste nazionali (Natale, Santo Stefano, Capodanno, Epifania,
+        Pasquetta…), che si tolgono già da sole.</p>
       <table class="voci">
         <thead><tr><th scope="col">Voce</th><th scope="col">Giorni</th><th scope="col"><span class="nascosto">Elimina</span></th></tr></thead>
         <tbody>${i.voci.map((v, k) => `
@@ -355,60 +346,28 @@ function pannelloAnno() {
             <td class="elimina"><button type="button" class="icona pericolo" data-azione="elimina-voce" data-i="${k}"
                 aria-label="Elimina ${esc(v.voce || `voce ${k + 1}`)}">✕</button></td></tr>`).join("")}
         </tbody>
-        <tfoot><tr><th scope="row">Giorni di lezione effettivi</th>
-          <td colspan="2" data-giorni-effettivi>${giorniEffettiviHtml(i)}</td></tr></tfoot>
+        <tfoot><tr><th scope="row">Totale</th><td colspan="2" data-totale-sospensioni>${f.tolti}</td></tr></tfoot>
       </table>
-      <div class="azioni"><button type="button" class="secondario" data-azione="aggiungi-voce">+ una voce</button></div>`
-    : i.periodo === "settimane" ? `
-      <label class="campo">Settimane di lezione
-        <input type="number" min="1" max="60" data-cambia="settimane" value="${i.settimane}"></label>
-      <p class="nota">Ogni settimana conta uguale, anche quelle con un giorno di vacanza.
-        ${nelPeriodo === null ? "" : `Contale dal ${esc(dataBreve(i.inizio))} al ${esc(dataBreve(i.fine))}.`}</p>`
-    : `
-      ${nelPeriodo === null ? `<p class="avviso">Indica sopra il periodo del conteggio.</p>` : ""}
-      <label class="spunta"><input type="checkbox" data-cambia="festeNazionali" ${i.festeNazionali ? "checked" : ""}>
-        Togli da sole le feste nazionali (Ognissanti, Immacolata, Natale, Pasquetta, 25 aprile, 1° maggio, 2 giugno…)</label>
-      <label class="campo" for="sospensioni">Vacanze e giorni di chiusura, uno per riga</label>
-      <textarea id="sospensioni" rows="6" data-cambia="sospensioni"
-        placeholder="23/12 - 6/1 vacanze di Natale&#10;7/12 santo patrono&#10;15/2 - 16/2 Carnevale&#10;25/3 - 30/3 vacanze di Pasqua">${esc(i.sospensioni)}</textarea>
-      <p class="nota">Un giorno o un intervallo, poi una descrizione facoltativa. L'anno si può
-        omettere: da settembre a dicembre è quello di inizio, poi il successivo.</p>
-      ${cal?.errori.length ? `<p class="avviso">Non capisco queste righe:
-        ${cal.errori.map((e) => `<br>riga ${e.riga}: «${esc(e.testo)}»`).join("")}</p>` : ""}
-      ${cal?.valido && cal.tolti.length ? `
-        <details class="tolti"><summary>Giorni tolti dal conto: ${cal.tolti.length}</summary>
-          <ul>${cal.tolti.map((t) => `<li>${esc(dataBreve(t.data))} · ${esc(t.nome)}</li>`).join("")}</ul>
-        </details>` : ""}`;
+      <div class="azioni"><button type="button" class="secondario" data-azione="aggiungi-voce">+ una voce</button></div>
 
-  return `
-    <div class="pannello">
-      <h2>Anno scolastico</h2>
-      <p class="nota">Questi dati cambiano ogni anno: li trovi nel calendario scolastico della regione e
-        nelle delibere del Consiglio d'istituto.</p>
-      <label class="campo">Anno scolastico
-        <input type="text" maxlength="7" data-cambia="anno" value="${esc(i.anno)}" placeholder="2026/27"></label>
-      <fieldset class="campo">
-        <legend>Periodo del conteggio</legend>
-        <div class="campi">
-          <label class="campo">Dal (di solito il giorno dell'orario definitivo)
-            <input type="date" data-cambia="inizio" value="${esc(i.inizio)}"></label>
-          <label class="campo">Al (ultimo giorno di lezione)
-            <input type="date" data-cambia="fine" value="${esc(i.fine)}"></label>
-        </div>
-        <p class="nota">I residui si contano con l'orario definitivo, che di solito non parte il primo
-          giorno di scuola. ${i.periodo === "calendario" ? "Il calendario conta i giorni tra queste due date."
-            : "Lasciale vuote se i giorni li indichi già per tutto l'anno."}</p>
-        ${i.inizio && i.fine && i.fine < i.inizio ? `<p class="avviso">La data finale è prima di quella iniziale.</p>` : ""}
-      </fieldset>
-      <fieldset class="campo">
-        <legend>Come contare i giorni di lezione</legend>
-        <div class="modi">
-          ${modo("giorni", "Giorni di scuola dell'anno")}
-          ${modo("settimane", "Un numero di settimane")}
-          ${modo("calendario", "Calendario giorno per giorno")}
-        </div>
-      </fieldset>
-      ${dettaglio}
+      <h3>2. Periodo del conteggio</h3>
+      <div class="campi">
+        <label class="campo">Dal (di solito il giorno dell'orario definitivo)
+          <input type="date" data-cambia="inizio" value="${esc(i.inizio)}"></label>
+        <label class="campo">Al (ultimo giorno di lezione)
+          <input type="date" data-cambia="fine" value="${esc(i.fine)}"></label>
+      </div>
+      ${i.inizio && i.fine && i.fine < i.inizio ? `<p class="avviso">La data finale è prima di quella iniziale.</p>` : ""}
+      ${f.date ? `<p>Giorni feriali tra le due date: <b>${f.feriali}</b>
+          <span class="nota">(${i.giorni.length === 6 ? "da lunedì a sabato" : "da lunedì a venerdì"},
+          tolte ${f.feste.length} ${f.feste.length === 1 ? "festa nazionale" : "feste nazionali"})</span></p>
+        ${f.feste.length ? `<details class="tolti"><summary>Feste nazionali tolte</summary>
+          <ul>${f.feste.map((x) => `<li>${esc(dataBreve(x.data))} · ${esc(x.nome)}</li>`).join("")}</ul>
+        </details>` : ""}` : ""}
+
+      <h3>3. Giorni di lezione</h3>
+      <div class="totale-giorni" data-totale-giorni aria-live="polite">${totaleGiorniHtml()}</div>
+
       <div class="azioni">
         <button type="button" class="pericolo" data-azione="nuovo-anno">Inizia un nuovo anno scolastico</button>
       </div>
@@ -799,13 +758,6 @@ const azioni = {
     imp().durate = imp().durate.map(() => v);
     salva(); disegna();
   },
-  periodo(b) { imp().periodo = b.dataset.valore; salva(); disegna(); },
-  "conta-periodo"() {
-    const n = giorniNelPeriodo(imp());
-    if (n === null) return;
-    imp().giorniLezione = n;
-    salva(); disegna();
-  },
   "aggiungi-voce"() { imp().voci.push({ voce: "", giorni: 0 }); salva(); disegna(); },
   "elimina-voce"(b) { imp().voci.splice(Number(b.dataset.i), 1); salva(); disegna(); },
   "nuovo-anno"() {
@@ -827,16 +779,12 @@ const modifiche = {
     if (v > 0 && v <= 240) imp().durate[Number(el.dataset.ora) - 1] = v;
   },
   anno(el) { if (/^\d{4}\/\d{2}$/.test(el.value.trim())) imp().anno = el.value.trim(); },
-  giorniLezione(el) { imp().giorniLezione = Math.max(0, Math.min(366, Math.round(Number(el.value)) || 0)); },
   voce(el) { imp().voci[Number(el.dataset.i)].voce = el.value.trim().slice(0, 80); },
   "voce-giorni"(el) {
     imp().voci[Number(el.dataset.i)].giorni = Math.max(0, Math.min(366, Math.round(Number(el.value)) || 0));
   },
-  settimane(el) { imp().settimane = Math.max(0, Math.min(60, Number(el.value) || 0)); },
   inizio(el) { imp().inizio = el.value; },
   fine(el) { imp().fine = el.value; },
-  festeNazionali(el) { imp().festeNazionali = el.checked; },
-  sospensioni(el) { imp().sospensioni = el.value; },
   giorno(el) {
     const scelti = new Set(imp().giorni);
     if (el.checked) scelti.add(el.dataset.giorno); else scelti.delete(el.dataset.giorno);
@@ -888,16 +836,15 @@ document.addEventListener("change", (ev) => {
 
 // I numeri dell'anno si contano a ogni tasto, senza ridisegnare la scheda
 // (si perderebbe la casella in cui si sta scrivendo).
-const NUMERI_ANNO = ["giorniLezione", "voce-giorni", "settimane"];
 document.addEventListener("input", (ev) => {
-  const el = ev.target.closest("[data-cambia]");
-  if (!el || !NUMERI_ANNO.includes(el.dataset.cambia) || el.value === "") return;
-  modifiche[el.dataset.cambia](el);
+  const el = ev.target.closest('[data-cambia="voce-giorni"]');
+  if (!el || el.value === "") return;
+  modifiche["voce-giorni"](el);
   salva();
   aggiornaStatoBackup();
   disegnaRiepilogo();
-  const cella = $("[data-giorni-effettivi]");
-  if (cella) cella.innerHTML = giorniEffettiviHtml(imp());
+  $("[data-totale-sospensioni]").textContent = giorniEffettivi(imp()).tolti;
+  $("[data-totale-giorni]").innerHTML = totaleGiorniHtml();
 });
 
 // Il testo incollato per la scuola aggiorna solo l'anteprima.
