@@ -1,0 +1,167 @@
+// Test della logica dei residui. Si lanciano con
+//   node --test tests/residui/
+// oppure, insieme a tutti gli altri, con python -m unittest -v.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  datiVuoti, datiEsempio, normalizzaDati, cambiaOreGiorno, settimana, calcola,
+  residuoOra, leggiMinuti, formattaMinuti, inUnita, durataTipica, pasqua, festeNazionali,
+  leggiData, leggiSospensioni, giorniDiLezione, registraRecupero, eliminaRecupero, registroRecuperi,
+} from "../../web/residui/logica.js";
+
+test("ogni ora da 55 minuti lascia 5 minuti da recuperare", () => {
+  const dati = datiVuoti();
+  assert.equal(residuoOra(dati.impostazioni, 1), 5);
+  dati.impostazioni.durate[2] = 65;
+  assert.equal(residuoOra(dati.impostazioni, 3), -5, "un'ora più lunga dà minuti a credito");
+});
+
+test("la settimana conta solo le caselle piene dei giorni di lezione", () => {
+  const dati = datiEsempio();
+  const s = settimana(dati);
+  assert.equal(s.ore, 18);
+  assert.equal(s.minuti, 90);
+  assert.deepEqual(s.giorni.lun, { ore: 5, minuti: 25 });
+  dati.orario.sab = ["1A", "1A", "", "", "", ""];
+  assert.equal(settimana(dati).ore, 18, "il sabato non è tra i giorni di lezione");
+  dati.orario.lun[0] = "   ";
+  assert.equal(settimana(dati).ore, 17, "una casella di soli spazi è vuota");
+});
+
+test("durate diverse: le ore lunghe compensano quelle corte", () => {
+  const dati = datiVuoti();
+  dati.impostazioni.durate = [50, 55, 55, 55, 55, 65];
+  dati.orario.lun = ["1A", "1A", "", "", "", "1A"];
+  assert.equal(settimana(dati).minuti, 10 + 5 - 5);
+});
+
+test("anno a settimane: minuti di una settimana per il numero di settimane", () => {
+  const c = calcola(datiEsempio());
+  assert.equal(c.totale, 90 * 33);
+  assert.equal(formattaMinuti(c.totale), "49 h 30 min");
+  assert.equal(c.saldo, c.totale);
+  assert.ok(c.valido);
+});
+
+test("Pasqua e feste nazionali", () => {
+  assert.equal(pasqua(2024), "2024-03-31");
+  assert.equal(pasqua(2026), "2026-04-05");
+  assert.equal(pasqua(2027), "2027-03-28");
+  assert.equal(festeNazionali(2027)["2027-03-29"], "Lunedì dell'Angelo");
+  assert.equal(festeNazionali(2026)["2026-12-08"], "Immacolata");
+});
+
+test("date con e senza anno", () => {
+  assert.equal(leggiData("23/12", 2026), "2026-12-23");
+  assert.equal(leggiData("6/1", 2026), "2027-01-06");
+  assert.equal(leggiData("6.1.27"), "2027-01-06");
+  assert.equal(leggiData("2027-02-16"), "2027-02-16");
+  assert.equal(leggiData("31/2", 2026), null);
+  assert.equal(leggiData("23/12"), null, "senza anno né anno scolastico non si sa");
+});
+
+test("righe delle sospensioni", () => {
+  const { periodi, errori } = leggiSospensioni(
+    "23/12 - 6/1 vacanze di Natale\n\ndal 15/2 al 16/2 Carnevale\n7/12: santo patrono\n23/12-06/01\nboh\n6/1 - 23/12", 2026);
+  assert.deepEqual(periodi.map((p) => [p.da, p.a, p.nome]), [
+    ["2026-12-23", "2027-01-06", "vacanze di Natale"],
+    ["2027-02-15", "2027-02-16", "Carnevale"],
+    ["2026-12-07", "2026-12-07", "santo patrono"],
+    ["2026-12-23", "2027-01-06", ""],
+  ]);
+  assert.deepEqual(errori.map((e) => e.riga), [6, 7], "testo senza data e intervallo rovesciato");
+});
+
+test("calendario: si contano i giorni veri, tolte feste e vacanze", () => {
+  const imp = {
+    ...datiVuoti().impostazioni,
+    inizio: "2026-12-01", fine: "2026-12-31",
+    sospensioni: "23/12 - 6/1 vacanze di Natale",
+  };
+  const g = giorniDiLezione(imp);
+  // Dicembre 2026, vacanze dal 23: martedì 1, 15 e 22; l'8 è l'Immacolata.
+  assert.deepEqual(g.conteggio, { lun: 3, mar: 3, mer: 3, gio: 3, ven: 3 });
+  assert.ok(g.tolti.some((t) => t.data === "2026-12-08" && t.nome === "Immacolata"));
+  imp.festeNazionali = false;
+  assert.equal(giorniDiLezione(imp).conteggio.mar, 4, "senza feste l'8 conta");
+});
+
+test("calendario: il totale usa quante volte cade ogni giorno", () => {
+  const dati = datiEsempio();
+  Object.assign(dati.impostazioni, { periodo: "calendario", inizio: "2026-12-01", fine: "2026-12-31",
+    sospensioni: "23/12 - 6/1" });
+  const c = calcola(dati);
+  const lun = c.righe.find((r) => r.giorno === "lun");
+  assert.deepEqual([lun.volte, lun.minuti], [3, 75]);
+  assert.equal(c.totale, (25 + 20 + 15 + 15 + 15) * 3);
+});
+
+test("calendario senza date: il conto non è valido", () => {
+  const dati = datiEsempio();
+  dati.impostazioni.periodo = "calendario";
+  assert.equal(calcola(dati).valido, false);
+  dati.impostazioni.inizio = "2027-06-08";
+  dati.impostazioni.fine = "2026-09-14";
+  assert.equal(calcola(dati).valido, false, "fine prima dell'inizio");
+});
+
+test("minuti scritti in tanti modi", () => {
+  assert.equal(leggiMinuti("55"), 55);
+  assert.equal(leggiMinuti("1h"), 60);
+  assert.equal(leggiMinuti("1 h 30"), 90);
+  assert.equal(leggiMinuti("1:50"), 110);
+  assert.equal(leggiMinuti("1,5 h"), 90);
+  assert.equal(leggiMinuti("50'"), 50);
+  assert.equal(leggiMinuti("boh"), 0);
+  assert.equal(formattaMinuti(-65), "−1 h 5 min");
+  assert.equal(formattaMinuti(55, true), "+55 min");
+});
+
+test("in ore della durata tipica", () => {
+  assert.deepEqual(inUnita(135, 55), { ore: 2, resto: 25 });
+  assert.equal(durataTipica({ oreGiorno: 4, durate: [60, 55, 55, 50] }), 55);
+});
+
+test("recuperi: saldo e registro con quanto resta", () => {
+  const dati = datiEsempio();
+  registraRecupero(dati, { data: "2026-11-05", minuti: 90, causale: "uscita didattica" });
+  const n = registraRecupero(dati, { data: "2026-10-20", minuti: 55, causale: "supplenza" });
+  const c = calcola(dati);
+  assert.equal(c.recuperati, 145);
+  assert.equal(c.saldo, 2970 - 145);
+  const reg = registroRecuperi(dati, c.totale);
+  assert.deepEqual(reg.map((r) => [r.data, r.resta]), [["2026-11-05", 2825], ["2026-10-20", 2915]]);
+  eliminaRecupero(dati, n);
+  assert.equal(calcola(dati).recuperati, 90);
+  assert.throws(() => registraRecupero(dati, { data: "2026-10-20", minuti: 0 }));
+  assert.throws(() => registraRecupero(dati, { data: "", minuti: 30 }));
+});
+
+test("cambiare le ore al giorno tiene orario e durate", () => {
+  const dati = datiEsempio();
+  dati.impostazioni.durate[5] = 50;
+  cambiaOreGiorno(dati, 8);
+  assert.deepEqual(dati.impostazioni.durate, [55, 55, 55, 55, 55, 50, 50, 50]);
+  assert.equal(dati.orario.lun.length, 8);
+  assert.equal(dati.orario.lun[5], "3C");
+  cambiaOreGiorno(dati, 4);
+  assert.equal(settimana(dati).ore, 14);
+});
+
+test("normalizzazione di un backup", () => {
+  const dati = datiEsempio();
+  registraRecupero(dati, { data: "2026-10-20", minuti: 55, causale: "supplenza" });
+  assert.deepEqual(normalizzaDati(JSON.parse(JSON.stringify(dati))), dati);
+  const strani = normalizzaDati({
+    impostazioni: { giorni: ["dom"], oreGiorno: 99, durate: [0, "x"], periodo: "boh" },
+    orario: { lun: ["1A"] }, recuperi: [{ data: "ieri", minuti: 5 }],
+  });
+  assert.deepEqual(strani.impostazioni.giorni, ["lun", "mar", "mer", "gio", "ven"]);
+  assert.equal(strani.impostazioni.oreGiorno, 10);
+  assert.equal(strani.impostazioni.durate[0], 55);
+  assert.equal(strani.impostazioni.periodo, "settimane");
+  assert.equal(strani.recuperi.length, 0);
+  assert.throws(() => normalizzaDati({ altro: 1 }));
+});

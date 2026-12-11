@@ -1,0 +1,403 @@
+// Logica dei residui: nessun accesso alla pagina, solo dati in ingresso e in uscita.
+// Così si prova con Node (tests/residui/).
+//
+// Il problema: se ogni ora di lezione dura 55 minuti invece di 60, il docente ogni
+// ora "deve" 5 minuti alla scuola. Sommati sulla settimana e sull'anno diventano
+// ore da recuperare (di solito con supplenze o attività).
+//
+// Modello dei dati (salvato nel browser e nel file di backup):
+//
+//   {
+//     versione: 1,
+//     docente: "M. Rossi",             // solo per il prospetto da stampare
+//     impostazioni: {
+//       giorni: ["lun", ..., "ven"],
+//       oreGiorno: 6,
+//       riferimento: 60,               // quanto dura un'ora "piena" di servizio
+//       durate: [55, 55, ...],         // quanto dura davvero la 1ª, 2ª, ... ora
+//       periodo: "settimane" | "calendario",
+//       settimane: 33,
+//       inizio: "2026-09-14", fine: "2027-06-08",
+//       sospensioni: "23/12 - 6/1 vacanze di Natale\n...",
+//       festeNazionali: true,
+//     },
+//     orario: { lun: ["2B", "", "D", ...], ... },
+//     recuperi: [{ n, data, minuti, causale }],
+//     ultimoBackup: "2026-12-11" | null,
+//   }
+//
+// Una cella dell'orario è "" (libera) oppure qualunque testo: la classe, "D" per
+// a disposizione, "mensa"... Ogni cella piena è un'ora di servizio e conta.
+// Il residuo di un'ora è riferimento − durata: 60 − 55 = 5 minuti a debito.
+// Un'ora più lunga del riferimento (es. 65) dà minuti a credito, che si
+// sottraggono.
+
+export const VERSIONE = 1;
+
+export const GIORNI = ["lun", "mar", "mer", "gio", "ven", "sab"];
+
+export const NOMI_GIORNI = {
+  lun: "Lunedì", mar: "Martedì", mer: "Mercoledì",
+  gio: "Giovedì", ven: "Venerdì", sab: "Sabato",
+};
+
+export const MAX_ORE = 10;
+
+export function impostazioniPredefinite() {
+  return {
+    giorni: ["lun", "mar", "mer", "gio", "ven"],
+    oreGiorno: 6,
+    riferimento: 60,
+    durate: Array(6).fill(55),
+    // "settimane": minuti di una settimana × numero di settimane (più semplice,
+    // è il conto che fanno molte delibere). "calendario": si contano i giorni di
+    // lezione veri, tra inizio e fine, tolte feste e vacanze.
+    periodo: "settimane",
+    settimane: 33,
+    inizio: "",
+    fine: "",
+    sospensioni: "",
+    festeNazionali: true,
+  };
+}
+
+export function orarioVuoto(oreGiorno = 6) {
+  return Object.fromEntries(GIORNI.map((g) => [g, Array(oreGiorno).fill("")]));
+}
+
+export function datiVuoti() {
+  const impostazioni = impostazioniPredefinite();
+  return {
+    versione: VERSIONE,
+    docente: "",
+    impostazioni,
+    orario: orarioVuoto(impostazioni.oreGiorno),
+    recuperi: [],
+    ultimoBackup: null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Minuti
+
+// Minuti scritti come "1:50", "1h50", "1 h 50 min", "1,5 h", "50 min", "50'".
+// Un numero da solo sono MINUTI: chi registra un recupero pensa di solito "55".
+// Vuoto o illeggibile = 0.
+export function leggiMinuti(v) {
+  const t = String(v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!t) return 0;
+  let m = t.match(/^(\d+):(\d{1,2})$/);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  m = t.match(/^(?:(\d+(?:[.,]\d+)?)\s*(?:h|ore|ora|o)\.?)?\s*(?:(\d+)\s*(?:m|min|minuti|')?\.?)?$/);
+  if (m && (m[1] || m[2])) {
+    const ore = m[1] ? Number(m[1].replace(",", ".")) : 0;
+    return Math.max(0, Math.round(ore * 60 + (m[2] ? Number(m[2]) : 0)));
+  }
+  return 0;
+}
+
+// "1 h 50 min", "55 min", "2 h", "0". Con segno se richiesto: "+55 min", "−1 h".
+export function formattaMinuti(minuti, segno = false) {
+  const m = Math.round(Number(minuti) || 0);
+  const a = Math.abs(m);
+  const h = Math.floor(a / 60), r = a % 60;
+  let testo = h && r ? `${h} h ${r} min` : h ? `${h} h` : r ? `${r} min` : "0";
+  if (segno && m > 0) testo = "+" + testo;
+  if (m < 0) testo = "−" + testo;
+  return testo;
+}
+
+// Residuo di un'ora: riferimento − durata. Positivo = minuti da recuperare.
+export function residuoOra(impostazioni, ora) {
+  const durata = Number(impostazioni.durate?.[ora - 1]);
+  const rif = Number(impostazioni.riferimento) || 60;
+  return rif - (Number.isFinite(durata) && durata > 0 ? durata : rif);
+}
+
+// ---------------------------------------------------------------------------
+// La settimana
+
+// Quante ore e quanti minuti di residuo in ogni giorno della settimana.
+//   { giorni: { lun: { ore, minuti }, ... }, ore, minuti }
+export function settimana(dati) {
+  const imp = dati.impostazioni;
+  const giorni = {};
+  let ore = 0, minuti = 0;
+  for (const g of imp.giorni) {
+    const celle = dati.orario[g] ?? [];
+    let oreG = 0, minG = 0;
+    for (let i = 0; i < imp.oreGiorno; i++) {
+      if (!String(celle[i] ?? "").trim()) continue;
+      oreG += 1;
+      minG += residuoOra(imp, i + 1);
+    }
+    giorni[g] = { ore: oreG, minuti: minG };
+    ore += oreG;
+    minuti += minG;
+  }
+  return { giorni, ore, minuti };
+}
+
+// ---------------------------------------------------------------------------
+// Il calendario
+
+const pad = (n) => String(n).padStart(2, "0");
+const isoDa = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+const dataUTC = (iso) => { const [a, m, g] = iso.split("-").map(Number); return new Date(Date.UTC(a, m - 1, g)); };
+
+// Domenica di Pasqua (algoritmo di Meeus/Jones/Butcher, calendario gregoriano).
+export function pasqua(anno) {
+  const a = anno % 19, b = Math.floor(anno / 100), c = anno % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mese = Math.floor((h + l - 7 * m + 114) / 31), giorno = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${anno}-${pad(mese)}-${pad(giorno)}`;
+}
+
+// Feste nazionali in un anno solare: { "2026-12-08": "Immacolata", ... }.
+// Il santo patrono cambia da comune a comune: va tra le sospensioni.
+export function festeNazionali(anno) {
+  const lunediAngelo = dataUTC(pasqua(anno));
+  lunediAngelo.setUTCDate(lunediAngelo.getUTCDate() + 1);
+  return {
+    [`${anno}-01-01`]: "Capodanno",
+    [`${anno}-01-06`]: "Epifania",
+    [isoDa(lunediAngelo)]: "Lunedì dell'Angelo",
+    [`${anno}-04-25`]: "Festa della Liberazione",
+    [`${anno}-05-01`]: "Festa del Lavoro",
+    [`${anno}-06-02`]: "Festa della Repubblica",
+    [`${anno}-08-15`]: "Ferragosto",
+    [`${anno}-11-01`]: "Ognissanti",
+    [`${anno}-12-08`]: "Immacolata",
+    [`${anno}-12-25`]: "Natale",
+    [`${anno}-12-26`]: "Santo Stefano",
+  };
+}
+
+// Una data scritta come "23/12/2026", "23/12/26", "23-12", "23.12" o
+// "2026-12-23". Senza anno: lo si deduce dall'anno scolastico che comincia
+// in annoInizio (da settembre a dicembre quell'anno, poi il successivo).
+export function leggiData(testo, annoInizio) {
+  const t = String(testo ?? "").trim();
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  let a, mese, g;
+  if (m) { [a, mese, g] = [m[1], m[2], m[3]].map(Number); }
+  else {
+    m = t.match(/^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2}|\d{4}))?$/);
+    if (!m) return null;
+    [g, mese] = [Number(m[1]), Number(m[2])];
+    if (m[3]) a = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    else if (annoInizio) a = mese >= 8 ? annoInizio : annoInizio + 1;
+    else return null;
+  }
+  const d = new Date(Date.UTC(a, mese - 1, g));
+  if (d.getUTCMonth() !== mese - 1 || d.getUTCDate() !== g) return null;
+  return isoDa(d);
+}
+
+// Righe come "23/12 - 6/1 vacanze di Natale" o "7/12 Sant'Ambrogio": un giorno
+// o un intervallo, poi una descrizione facoltativa.
+//   { periodi: [{ da, a, nome, riga }], errori: [{ riga, testo }] }
+export function leggiSospensioni(testo, annoInizio) {
+  const periodi = [], errori = [];
+  String(testo ?? "").split(/\r?\n/).forEach((grezza, i) => {
+    const riga = grezza.trim();
+    if (!riga) return;
+    // L'anno va scritto con lo stesso separatore di giorno e mese: così in
+    // "23/12-06/01" il trattino separa le due date e non introduce un anno.
+    const data = (n) => String.raw`(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}([/.-])\d{1,2}(?:\${n}(?:\d{4}|\d{2}))?)`;
+    const m = riga.match(new RegExp(
+      String.raw`^(?:dal\s+|il\s+)?${data(2)}(?:\s*(?:-|–|—|al|a)\s*${data(4)})?(?![\d/.])\s*[:,;]?\s*(.*)$`, "i"));
+    const da = m && leggiData(m[1], annoInizio);
+    const a = m && (m[3] ? leggiData(m[3], annoInizio) : da);
+    if (!da || !a || a < da) { errori.push({ riga: i + 1, testo: riga }); return; }
+    periodi.push({ da, a, nome: m[5].trim(), riga: i + 1 });
+  });
+  return { periodi, errori };
+}
+
+const CODICI = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
+
+// Giorni di lezione effettivi tra inizio e fine compresi, per giorno della
+// settimana, tolte le feste nazionali (se richiesto) e le sospensioni.
+//   { conteggio: { lun: 31, ... }, tolti: [{ data, nome }], errori, valido }
+export function giorniDiLezione(impostazioni) {
+  const { inizio, fine } = impostazioni;
+  const vuoto = { conteggio: {}, tolti: [], errori: [], valido: false };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(inizio ?? "") || !/^\d{4}-\d{2}-\d{2}$/.test(fine ?? "") || fine < inizio) {
+    return vuoto;
+  }
+  const annoInizio = Number(inizio.slice(0, 4));
+  const { periodi, errori } = leggiSospensioni(impostazioni.sospensioni, annoInizio);
+  const feste = {};
+  if (impostazioni.festeNazionali) {
+    for (let a = annoInizio; a <= Number(fine.slice(0, 4)); a++) Object.assign(feste, festeNazionali(a));
+  }
+  const conteggio = Object.fromEntries(impostazioni.giorni.map((g) => [g, 0]));
+  const tolti = [];
+  for (let d = dataUTC(inizio); isoDa(d) <= fine; d.setUTCDate(d.getUTCDate() + 1)) {
+    const codice = CODICI[d.getUTCDay()];
+    if (!(codice in conteggio)) continue;
+    const iso = isoDa(d);
+    const periodo = periodi.find((p) => p.da <= iso && iso <= p.a);
+    const motivo = periodo ? (periodo.nome || "sospensione") : feste[iso];
+    if (motivo) { tolti.push({ data: iso, nome: motivo }); continue; }
+    conteggio[codice] += 1;
+  }
+  return { conteggio, tolti, errori, valido: true };
+}
+
+// ---------------------------------------------------------------------------
+// L'anno
+
+// Il conto completo, con ogni passaggio per poterlo spiegare.
+//   {
+//     settimana: (vedi settimana()),
+//     righe: [{ giorno, ore, minutiGiorno, volte, minuti }],
+//     totale, recuperati, saldo, valido, calendario
+//   }
+// "volte" è quante volte quel giorno si ripete nell'anno: il numero di
+// settimane, oppure i lunedì (martedì, ...) di lezione effettivi.
+export function calcola(dati) {
+  const imp = dati.impostazioni;
+  const sett = settimana(dati);
+  const calendario = imp.periodo === "calendario" ? giorniDiLezione(imp) : null;
+  const settimane = Math.max(0, Number(imp.settimane) || 0);
+  const righe = imp.giorni.map((g) => {
+    const { ore, minuti } = sett.giorni[g];
+    const volte = calendario ? (calendario.conteggio[g] ?? 0) : settimane;
+    return { giorno: g, ore, minutiGiorno: minuti, volte, minuti: minuti * volte };
+  });
+  const totale = righe.reduce((s, r) => s + r.minuti, 0);
+  const recuperati = dati.recuperi.reduce((s, r) => s + r.minuti, 0);
+  return {
+    settimana: sett,
+    righe,
+    totale,
+    recuperati,
+    saldo: totale - recuperati,
+    valido: calendario ? calendario.valido : settimane > 0,
+    calendario,
+  };
+}
+
+// Quante ore da "durata" minuti servono per coprire i minuti: 135 minuti con
+// ore da 55 sono 2 ore e 25 minuti. { ore, resto }
+export function inUnita(minuti, durata) {
+  const d = Math.max(1, Math.round(Number(durata) || 60));
+  const m = Math.max(0, Math.round(minuti));
+  return { ore: Math.floor(m / d), resto: m % d };
+}
+
+// La durata più frequente tra le ore impostate: è l'ora "tipica" con cui di
+// solito si recupera (una supplenza dura quanto un'ora di lezione).
+export function durataTipica(impostazioni) {
+  const conta = new Map();
+  for (const d of impostazioni.durate.slice(0, impostazioni.oreGiorno)) {
+    conta.set(d, (conta.get(d) ?? 0) + 1);
+  }
+  return [...conta].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 60;
+}
+
+// ---------------------------------------------------------------------------
+// Recuperi
+
+export function registraRecupero(dati, { data, minuti, causale }) {
+  const m = Math.round(Number(minuti) || 0);
+  if (m <= 0) throw new Error("Indica quanti minuti hai recuperato.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data ?? "")) throw new Error("Indica la data del recupero.");
+  const n = dati.recuperi.reduce((max, r) => Math.max(max, r.n), 0) + 1;
+  dati.recuperi.push({ n, data, minuti: m, causale: String(causale ?? "").trim() });
+  return n;
+}
+
+export function eliminaRecupero(dati, n) {
+  dati.recuperi = dati.recuperi.filter((r) => r.n !== n);
+}
+
+// Recuperi dal più recente, ciascuno con quanto resta da recuperare dopo di lui.
+export function registroRecuperi(dati, totale) {
+  const ordine = [...dati.recuperi].sort((a, b) => a.data.localeCompare(b.data) || a.n - b.n);
+  let resta = totale;
+  return ordine.map((r) => ({ ...r, resta: (resta -= r.minuti) })).reverse();
+}
+
+// ---------------------------------------------------------------------------
+// Impostazioni e caricamento
+
+// Cambia il numero di ore al giorno tenendo le durate e l'orario già scritti.
+export function cambiaOreGiorno(dati, n) {
+  const ore = Math.min(MAX_ORE, Math.max(1, Math.trunc(Number(n)) || 1));
+  const imp = dati.impostazioni;
+  const ultima = imp.durate[imp.durate.length - 1] ?? 55;
+  imp.durate = Array.from({ length: ore }, (_, i) => imp.durate[i] ?? ultima);
+  imp.oreGiorno = ore;
+  for (const g of GIORNI) {
+    const celle = dati.orario[g] ?? [];
+    dati.orario[g] = Array.from({ length: ore }, (_, i) => celle[i] ?? "");
+  }
+}
+
+// Ripulisce i dati letti dal browser o da un backup: valori mancanti o strani
+// tornano a quelli predefiniti, così la pagina non si rompe.
+export function normalizzaDati(grezzi) {
+  if (!grezzi || typeof grezzi !== "object" || !grezzi.impostazioni || !grezzi.orario) {
+    throw new Error("Non è un file di Eureka! Residui.");
+  }
+  const base = impostazioniPredefinite();
+  const g = grezzi.impostazioni;
+  const imp = { ...base };
+  imp.giorni = GIORNI.filter((x) => (Array.isArray(g.giorni) ? g.giorni : base.giorni).includes(x));
+  if (!imp.giorni.length) imp.giorni = base.giorni;
+  imp.oreGiorno = Math.min(MAX_ORE, Math.max(1, Math.trunc(Number(g.oreGiorno)) || base.oreGiorno));
+  imp.riferimento = Math.max(1, Math.round(Number(g.riferimento)) || 60);
+  const durate = Array.isArray(g.durate) ? g.durate : [];
+  imp.durate = Array.from({ length: imp.oreGiorno }, (_, i) => {
+    const d = Math.round(Number(durate[i]));
+    return d > 0 && d <= 240 ? d : 55;
+  });
+  imp.periodo = g.periodo === "calendario" ? "calendario" : "settimane";
+  imp.settimane = Math.max(0, Math.min(60, Number(g.settimane) || 0));
+  imp.inizio = /^\d{4}-\d{2}-\d{2}$/.test(g.inizio ?? "") ? g.inizio : "";
+  imp.fine = /^\d{4}-\d{2}-\d{2}$/.test(g.fine ?? "") ? g.fine : "";
+  imp.sospensioni = String(g.sospensioni ?? "");
+  imp.festeNazionali = g.festeNazionali !== false;
+
+  const orario = {};
+  for (const giorno of GIORNI) {
+    const celle = Array.isArray(grezzi.orario[giorno]) ? grezzi.orario[giorno] : [];
+    orario[giorno] = Array.from({ length: imp.oreGiorno }, (_, i) => String(celle[i] ?? "").trim().slice(0, 20));
+  }
+  const recuperi = (Array.isArray(grezzi.recuperi) ? grezzi.recuperi : [])
+    .filter((r) => r && /^\d{4}-\d{2}-\d{2}$/.test(r.data) && Number(r.minuti) > 0)
+    .map((r, i) => ({
+      n: Number.isInteger(r.n) && r.n > 0 ? r.n : i + 1,
+      data: r.data, minuti: Math.round(Number(r.minuti)), causale: String(r.causale ?? ""),
+    }));
+  return {
+    versione: VERSIONE,
+    docente: String(grezzi.docente ?? "").slice(0, 80),
+    impostazioni: imp,
+    orario,
+    recuperi,
+    ultimoBackup: /^\d{4}-\d{2}-\d{2}$/.test(grezzi.ultimoBackup ?? "") ? grezzi.ultimoBackup : null,
+  };
+}
+
+// Un orario di esempio da 18 ore, con ore da 55 minuti.
+export function datiEsempio() {
+  const dati = datiVuoti();
+  dati.orario.lun = ["1A", "1A", "2B", "", "3C", "3C"];
+  dati.orario.mar = ["", "2B", "2B", "1A", "1A", ""];
+  dati.orario.mer = ["3C", "3C", "", "D", "", ""];
+  dati.orario.gio = ["", "", "1A", "3C", "2B", ""];
+  dati.orario.ven = ["2B", "3C", "1A", "", "", ""];
+  return dati;
+}
+
+export function oggi() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}

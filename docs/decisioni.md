@@ -200,3 +200,32 @@ di quanto il docente deve: il saldo non va sotto zero e lo storico registra i
 minuti davvero scalati, così l'annullamento li restituisce esatti. A schermo si
 scrive e si legge in ore e minuti (`1:50`); i backup delle versioni precedenti, in
 ore intere, vengono convertiti in minuti all'apertura.
+
+## Residui: una pagina per il singolo docente
+
+Il conto dei residui (ore da 55 minuti invece di 60) riguarda il singolo docente e il
+suo orario, non l'organizzazione della scuola: per questo è una pagina a parte,
+che ognuno usa da sé, e non una scheda delle sostituzioni. Come le sostituzioni
+gira nel browser, perché un orario personale non deve finire nel repository.
+
+Ogni casella piena dell'orario conta come ora di servizio, a disposizione compresa:
+anche quell'ora dura 55 minuti. Il residuo di un'ora è *durata piena − durata vera*,
+con la durata piena impostabile (di partenza 60). Un'ora più lunga (65 minuti) dà
+minuti a credito che si sottraggono: alcune scuole alternano ore corte e lunghe.
+
+## Residui: settimane fisse o calendario vero
+
+Molte scuole deliberano il conto come *residuo settimanale × numero di settimane*
+(spesso 33): è il modo di partenza. In alternativa la pagina conta quante volte
+cade davvero ogni giorno della settimana tra il primo e l'ultimo giorno di lezione,
+tolte le feste nazionali (Pasquetta calcolata) e le sospensioni scritte dal
+docente: con un orario sbilanciato (tante ore il lunedì) i due conti possono
+differire, e la pagina mostra ogni passaggio perché si capisca il perché. Il santo
+patrono e le vacanze regionali cambiano da luogo a luogo: si scrivono, una riga per
+periodo, nella forma che si usa di solito (`23/12 - 6/1 vacanze di Natale`).
+
+## Stile comune in web/comune/eureka.css
+
+Con la seconda pagina web lo stile di base (colori, caratteri, bottoni, bigliettini,
+tabelle, stampa) è passato in `web/comune/eureka.css`; ogni pagina aggiunge il suo
+`stile.css`. Le schermate delle sostituzioni sono rimaste identiche al pixel.
