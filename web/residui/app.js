@@ -3,9 +3,10 @@
 
 import {
   GIORNI, NOMI_GIORNI, MAX_ORE,
-  datiVuoti, datiEsempio, nomeOra, normalizzaDati, orarioVuoto, cambiaOreGiorno,
+  datiVuoti, datiEsempio, intervalliVuoti, nomeOra, normalizzaDati, orarioVuoto, cambiaOreGiorno,
   leggiMinuti, formattaMinuti, residuoOra, settimana, calcola, inUnita, durataTipica,
   registraRecupero, eliminaRecupero, registroRecuperi, giorniEffettivi, nuovoAnno, oggi,
+  durataIntervallo, cambiaIntervalli,
   leggiOrarioScuola, applicaScuola, residuiScuola, modelloScuola, tabellaPerSostituzioni, usaComeMio,
 } from "./logica.js";
 
@@ -166,14 +167,16 @@ function disegnaOrario() {
             aria-label="${NOMI_GIORNI[g]}, ${ora === i.oraMensa ? "mensa" : `${ora}ª ora`}" data-cella="${g}" data-ora="${ora}"
             value="${esc(dati.orario[g][k])}"></td>`).join("")}
         <td class="per-ora ${r > 0 ? "debito" : r < 0 ? "credito" : ""}">${r ? esc(formattaMinuti(r, true)) : "—"}</td>
-      </tr>`;
+      </tr>${rigaIntervallo(ora)}`;
   }).join("");
 
   $("#orario").innerHTML = `
     <div class="pannello">
       <h2>Il mio orario</h2>
       <p class="nota">Scrivi la classe in ogni ora in cui sei in servizio, <b>D</b> se sei a
-        disposizione: conta ogni casella piena. Nella riga della mensa scrivi la classe con cui ci
+        disposizione: conta ogni casella piena. Nelle righe degli <b>intervalli</b> scrivi la classe o il
+        luogo che sorvegli: l'intervallo è fuori dai ${durataTipica(i)} minuti, quindi ogni sorveglianza
+        toglie i suoi minuti dal residuo. Nella riga della mensa scrivi la classe con cui ci
         vai; nei giorni senza rientro mensa e pomeriggio restano vuoti. Nella colonna <i>min</i> c'è quanto dura
         ciascuna ora nella tua scuola; l'ultima colonna dice quanto lascia da recuperare
         rispetto a un'ora da ${i.riferimento} minuti.</p>
@@ -201,6 +204,27 @@ function disegnaOrario() {
   aggiornaTotaliOrario();
 }
 
+// La riga dell'intervallo che segue un'ora, se c'è: si scrive la classe o il
+// luogo sorvegliato, e ogni sorveglianza toglie la durata dell'intervallo.
+function rigaIntervallo(ora) {
+  const i = imp();
+  const k = i.intervalli.indexOf(ora);
+  if (k < 0) return "";
+  const d = durataIntervallo(i, k);
+  const nome = `${k + 1}° intervallo`;
+  return `
+      <tr class="intervallo">
+        <th scope="row">${nome}</th>
+        <td><input type="number" class="durata" min="0" max="120" inputmode="numeric"
+          aria-label="Durata del ${nome}, in minuti" data-cambia="durata-intervallo" data-k="${k}" value="${d}"></td>
+        ${i.giorni.map((g) => `
+          <td><input type="text" class="cella" maxlength="20" autocomplete="off" placeholder=" "
+            aria-label="${NOMI_GIORNI[g]}, sorveglianza del ${nome}" data-intervallo="${g}" data-k="${k}"
+            value="${esc(dati.intervalli[g]?.[k] ?? "")}"></td>`).join("")}
+        <td class="per-ora ${d ? "credito" : ""}">${d ? esc(formattaMinuti(-d)) : "—"}</td>
+      </tr>`;
+}
+
 // Aggiorna solo i totali sotto la griglia e la spiegazione, senza ridisegnare
 // le caselle: chi sta scrivendo non perde il punto in cui si trova.
 function aggiornaTotaliOrario() {
@@ -211,6 +235,8 @@ function aggiornaTotaliOrario() {
     piede.innerHTML = `
       <tr><th scope="row" colspan="2">Ore</th>
         ${i.giorni.map((g) => `<td>${sett.giorni[g].ore}</td>`).join("")}<td><b>${sett.ore}</b></td></tr>
+      ${i.intervalli.length ? `<tr><th scope="row" colspan="2">Intervalli</th>
+        ${i.giorni.map((g) => `<td>${sett.giorni[g].intervalli}</td>`).join("")}<td><b>${sett.intervalli}</b></td></tr>` : ""}
       <tr><th scope="row" colspan="2">Residuo</th>
         ${i.giorni.map((g) => `<td>${esc(formattaMinuti(sett.giorni[g].minuti))}</td>`).join("")}
         <td><b>${esc(formattaMinuti(sett.minuti))}</b></td></tr>`;
@@ -224,11 +250,19 @@ function aggiornaTotaliOrario() {
       : `ogni ora di servizio dà ${-residuoOra(i, 1)} minuti in più`}.`
     : `Le ore non durano tutte uguali: ogni ora lascia ${i.riferimento} minuti meno la sua
        durata (colonna <i>Residuo</i>); le ore più lunghe di ${i.riferimento} minuti tolgono minuti dal conto.`;
-  const conto = durate.length === 1 && sett.ore
-    ? `<p class="formula">${sett.ore} ${sett.ore === 1 ? "ora" : "ore"} × ${residuoOra(i, 1)} min =
+  // Gli intervalli sorvegliati, se durano tutti uguale, entrano nella formula.
+  const pause = [...new Set(i.durateIntervalli)];
+  const meno = !sett.intervalli ? ""
+    : pause.length === 1 ? ` − ${sett.intervalli} ${sett.intervalli === 1 ? "intervallo" : "intervalli"} × ${pause[0]} min`
+    : ` − ${sett.intervalli} ${sett.intervalli === 1 ? "intervallo" : "intervalli"}`;
+  const conto = durate.length === 1 && (sett.ore || sett.intervalli)
+    ? `<p class="formula">${sett.ore} ${sett.ore === 1 ? "ora" : "ore"} × ${residuoOra(i, 1)} min${meno} =
         <b>${esc(formattaMinuti(sett.minuti))}</b> a settimana</p>`
     : sett.ore ? `<p class="formula">In una settimana: <b>${esc(formattaMinuti(sett.minuti))}</b></p>` : "";
-  spieg.innerHTML = `<p>${regola}</p>${conto}
+  const regolaPause = i.intervalli.length
+    ? `<p>Ogni intervallo che sorvegli (${pause.length === 1 ? `${pause[0]} minuti` : "la sua durata"}) è servizio
+        in più, fuori dall'ora di lezione: si toglie dal residuo.</p>` : "";
+  spieg.innerHTML = `<p>${regola}</p>${regolaPause}${conto}
     <p class="nota">Il conto sull'anno è nella scheda
       <button type="button" class="link" data-azione="scheda" data-scheda="anno">Il conto</button>.</p>`;
 }
@@ -260,13 +294,13 @@ function disegnaAnno() {
       ${spiegazione}
       <div class="tabella-scorre">
         <table class="conto">
-          <thead><tr><th scope="col">Giorno</th><th scope="col">Ore</th><th scope="col">Residuo del giorno</th>
+          <thead><tr><th scope="col">Giorno</th><th scope="col">Ore</th><th scope="col">Intervalli</th><th scope="col">Residuo del giorno</th>
             <th scope="col">Quante volte</th><th scope="col">Totale</th></tr></thead>
           <tbody>${c.righe.map((r) => `
-            <tr><td>${NOMI_GIORNI[r.giorno]}</td><td>${r.ore}</td><td>${esc(formattaMinuti(r.minutiGiorno))}</td>
+            <tr><td>${NOMI_GIORNI[r.giorno]}</td><td>${r.ore}</td><td>${r.intervalli}</td><td>${esc(formattaMinuti(r.minutiGiorno))}</td>
               <td>× ${esc(volte(r.volte, r.giorno))}</td><td><b>${esc(formattaMinuti(r.minuti))}</b></td></tr>`).join("")}
           </tbody>
-          <tfoot><tr><th scope="row" colspan="4">Nell'anno</th><td><b>${esc(formattaMinuti(c.totale))}</b></td></tr></tfoot>
+          <tfoot><tr><th scope="row" colspan="5">Nell'anno</th><td><b>${esc(formattaMinuti(c.totale))}</b></td></tr></tfoot>
         </table>
       </div>
       <p>In tutto <b>${esc(formattaMinuti(c.totale))}</b>${c.totale > 0 ? `, pari a ${esc(inOreDi(c.totale))}` : ""}.</p>`;
@@ -426,6 +460,8 @@ function disegnaImpostazioni() {
           <input type="number" min="1" max="${MAX_ORE}" data-cambia="oreGiorno" value="${i.oreGiorno}"></label>
         <label class="campo">Ora della mensa (0 = nessuna)
           <input type="number" min="0" max="${MAX_ORE}" data-cambia="oraMensa" value="${i.oraMensa}"></label>
+        <label class="campo">Intervallo dopo le ore (es. 2, 4; vuoto = nessuno)
+          <input type="text" inputmode="numeric" data-cambia="intervalli" value="${esc(i.intervalli.join(", "))}"></label>
         <label class="campo">Un'ora "piena" dura, in minuti
           <input type="number" min="1" max="240" data-cambia="riferimento" value="${i.riferimento}"></label>
       </div>
@@ -496,13 +532,18 @@ function stampa() {
       <thead><tr><th>Ora</th><th>Durata</th>${i.giorni.map((g) => `<th>${NOMI_GIORNI[g]}</th>`).join("")}</tr></thead>
       <tbody>${Array.from({ length: i.oreGiorno }, (_, k) => `
         <tr><td>${nomeOra(i, k + 1)}</td><td>${i.durate[k]} min</td>
-          ${i.giorni.map((g) => `<td>${esc(dati.orario[g][k])}</td>`).join("")}</tr>`).join("")}
+          ${i.giorni.map((g) => `<td>${esc(dati.orario[g][k])}</td>`).join("")}</tr>
+        ${i.intervalli.includes(k + 1) ? (() => {
+          const n = i.intervalli.indexOf(k + 1);
+          return `<tr><td>${n + 1}° intervallo</td><td>${durataIntervallo(i, n)} min</td>
+            ${i.giorni.map((g) => `<td>${esc(dati.intervalli[g]?.[n] ?? "")}</td>`).join("")}</tr>`;
+        })() : ""}`).join("")}
       </tbody>
     </table>
     <h2>Calcolo</h2>
     <table>
-      <thead><tr><th>Giorno</th><th>Ore</th><th>Residuo del giorno</th><th>Quante volte</th><th>Totale</th></tr></thead>
-      <tbody>${c.righe.map((r) => `<tr><td>${NOMI_GIORNI[r.giorno]}</td><td>${r.ore}</td>
+      <thead><tr><th>Giorno</th><th>Ore</th><th>Intervalli</th><th>Residuo del giorno</th><th>Quante volte</th><th>Totale</th></tr></thead>
+      <tbody>${c.righe.map((r) => `<tr><td>${NOMI_GIORNI[r.giorno]}</td><td>${r.ore}</td><td>${r.intervalli}</td>
         <td>${esc(formattaMinuti(r.minutiGiorno))}</td><td>${esc(volte(r.volte, r.giorno))}</td>
         <td>${esc(formattaMinuti(r.minuti))}</td></tr>`).join("")}</tbody>
     </table>
@@ -553,16 +594,17 @@ function disegnaScuola() {
         <button type="button" class="link" data-azione="scheda" data-scheda="impostazioni">inseriscili nelle impostazioni</button>.</p>`}
       <div class="tabella-scorre">
         <table class="scuola">
-          <thead><tr><th scope="col">Docente</th><th scope="col">Ore a settimana</th><th scope="col">Residuo a settimana</th>
+          <thead><tr><th scope="col">Docente</th><th scope="col">Ore a settimana</th><th scope="col">Intervalli</th><th scope="col">Residuo a settimana</th>
             <th scope="col">Nell'anno</th><th scope="col">In ore da ${durataTipica(i)} min</th>
             <th scope="col"><span class="nascosto">Azioni</span></th></tr></thead>
           <tbody>${r.righe.map((x) => `
-            <tr><td class="nome">${esc(x.nome)}</td><td>${x.ore}</td><td>${esc(formattaMinuti(x.settimana))}</td>
+            <tr><td class="nome">${esc(x.nome)}</td><td>${x.ore}</td><td>${x.intervalli}</td><td>${esc(formattaMinuti(x.settimana))}</td>
               <td><b>${r.valido ? esc(formattaMinuti(x.totale)) : "?"}</b></td>
               <td>${r.valido && x.totale > 0 ? esc(inOreDi(x.totale).replace(/ da \d+ min/, "")) : ""}</td>
               <td><button type="button" class="link" data-azione="usa-come-mio" data-i="${x.i}">usa come mio orario</button></td></tr>`).join("")}
           </tbody>
           <tfoot><tr><th scope="row">${r.righe.length} docenti</th><td>${r.righe.reduce((a, x) => a + x.ore, 0)}</td>
+            <td>${r.righe.reduce((a, x) => a + x.intervalli, 0)}</td>
             <td>${esc(formattaMinuti(r.righe.reduce((a, x) => a + x.settimana, 0)))}</td>
             <td><b>${r.valido ? esc(formattaMinuti(r.totale)) : "?"}</b></td><td colspan="2"></td></tr></tfoot>
         </table>
@@ -583,7 +625,7 @@ function disegnaScuola() {
       <p class="nota">Lo stesso modello delle Sostituzioni: una riga per docente e una colonna per ogni ora,
         <b>Docente · Lun 1 · … · Lun 7 (mensa) · Lun 8 · Lun 9 · Mar 1 · … · Ven 9</b>. Copia la tabella da Excel
         (o da un foglio Google) e incollala qui, oppure carica il file CSV. Le colonne degli intervalli
-        possono restare: non cambiano i residui. Se hai già un orario preparato per le Sostituzioni, va bene così.</p>
+        (<b>Lun intervallo 1</b>, <b>Lun intervallo 2</b>…) sono le sorveglianze: contano, e tolgono i loro minuti. Se hai già un orario preparato per le Sostituzioni, va bene così.</p>
       <div class="azioni">
         <button type="button" class="secondario" data-azione="modello-scuola">Scarica il modello</button>
         <label class="bottone secondario">Carica un file CSV
@@ -626,8 +668,8 @@ function stampaScuola() {
     <p>${esc(comeSiConta(calcola(dati)))}. Ore da ${esc([...new Set(i.durate)].join(", "))} minuti
       rispetto a ${i.riferimento}.</p>
     <table>
-      <thead><tr><th>Docente</th><th>Ore a settimana</th><th>Residuo a settimana</th><th>Nell'anno</th></tr></thead>
-      <tbody>${r.righe.map((x) => `<tr><td>${esc(x.nome)}</td><td>${x.ore}</td>
+      <thead><tr><th>Docente</th><th>Ore a settimana</th><th>Intervalli</th><th>Residuo a settimana</th><th>Nell'anno</th></tr></thead>
+      <tbody>${r.righe.map((x) => `<tr><td>${esc(x.nome)}</td><td>${x.ore}</td><td>${x.intervalli}</td>
         <td>${esc(formattaMinuti(x.settimana))}</td><td>${esc(formattaMinuti(x.totale))}</td></tr>`).join("")}</tbody>
     </table>
     <p class="firma">Data ${esc(dataBreve(oggi()))}<br><br>Firma ______________________________</p>`;
@@ -674,8 +716,8 @@ const azioni = {
   "csv-scuola"() {
     const r = residuiScuola(dati);
     scarica(`residui-docenti-${oggi()}.csv`, inCsv([
-      ["Docente", "Ore a settimana", "Minuti a settimana", "Minuti nell'anno", "Nell'anno"],
-      ...r.righe.map((x) => [x.nome, x.ore, x.settimana, x.totale, formattaMinuti(x.totale)]),
+      ["Docente", "Ore a settimana", "Intervalli sorvegliati", "Minuti a settimana", "Minuti nell'anno", "Nell'anno"],
+      ...r.righe.map((x) => [x.nome, x.ore, x.intervalli, x.settimana, x.totale, formattaMinuti(x.totale)]),
     ]), "text/csv");
   },
   "csv-sostituzioni"() {
@@ -713,8 +755,9 @@ const azioni = {
     mostraScheda("orario");
   },
   "svuota-orario"() {
-    if (!confirm("Svuoto tutte le caselle dell'orario? Durate e recuperi restano.")) return;
+    if (!confirm("Svuoto tutte le caselle dell'orario e degli intervalli? Durate e recuperi restano.")) return;
     dati.orario = orarioVuoto(imp().oreGiorno);
+    dati.intervalli = intervalliVuoti(imp().intervalli.length);
     salva(); disegna();
   },
   "aggiungi-ora"() { cambiaOreGiorno(dati, imp().oreGiorno + 1); salva(); disegna(); },
@@ -769,6 +812,11 @@ const modifiche = {
     imp().giorni = GIORNI.filter((g) => scelti.has(g));
   },
   oreGiorno(el) { cambiaOreGiorno(dati, el.value); },
+  "durata-intervallo"(el) {
+    const v = Math.round(Number(el.value));
+    if (v >= 0 && v <= 120) imp().durateIntervalli[Number(el.dataset.k)] = v;
+  },
+  intervalli(el) { cambiaIntervalli(dati, el.value); },
   oraMensa(el) { imp().oraMensa = Math.max(0, Math.min(MAX_ORE, Math.trunc(Number(el.value)) || 0)); },
   riferimento(el) {
     const v = Math.round(Number(el.value));
@@ -813,11 +861,13 @@ document.addEventListener("input", (ev) => {
   aggiornaAnteprimaScuola();
 });
 
-// Le caselle dell'orario si salvano a ogni tasto e aggiornano solo i totali.
+// Le caselle dell'orario e delle sorveglianze si salvano a ogni tasto e
+// aggiornano solo i totali.
 document.addEventListener("input", (ev) => {
-  const el = ev.target.closest("[data-cella]");
+  const el = ev.target.closest("[data-cella], [data-intervallo]");
   if (!el) return;
-  dati.orario[el.dataset.cella][Number(el.dataset.ora) - 1] = el.value.trim();
+  if (el.dataset.cella) dati.orario[el.dataset.cella][Number(el.dataset.ora) - 1] = el.value.trim();
+  else dati.intervalli[el.dataset.intervallo][Number(el.dataset.k)] = el.value.trim();
   salva();
   aggiornaStatoBackup();
   aggiornaTotaliOrario();
