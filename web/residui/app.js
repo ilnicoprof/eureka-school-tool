@@ -153,6 +153,13 @@ function disegnaRiepilogo() {
       <button type="button" class="link" data-azione="scheda" data-scheda="impostazioni">inseriscili nelle impostazioni</button>.</p>`}`;
 }
 
+// Il conto dei giorni sotto le sospensioni: si riscrive anche mentre si digita.
+function giorniEffettiviHtml(i) {
+  const g = giorniEffettivi(i);
+  return `${g.previsti} − ${g.tolti} = <b>${g.effettivi}</b>
+    <span class="nota">giorni, cioè ${numero(g.settimane)} settimane da ${i.giorni.length} giorni</span>`;
+}
+
 // ---------------------------------------------------------------------------
 // Il mio orario
 
@@ -324,7 +331,6 @@ function pannelloAnno() {
   const i = imp();
   const c = calcola(dati);
   const cal = i.periodo === "calendario" ? c.calendario : null;
-  const g = giorniEffettivi(i);
   const modo = (valore, testo) => `<button type="button" class="chip" data-azione="periodo"
     data-valore="${valore}" aria-pressed="${i.periodo === valore}">${testo}</button>`;
 
@@ -350,7 +356,7 @@ function pannelloAnno() {
                 aria-label="Elimina ${esc(v.voce || `voce ${k + 1}`)}">✕</button></td></tr>`).join("")}
         </tbody>
         <tfoot><tr><th scope="row">Giorni di lezione effettivi</th>
-          <td colspan="2"><b>${g.effettivi}</b> <span class="nota">= ${numero(g.settimane)} settimane da ${i.giorni.length} giorni</span></td></tr></tfoot>
+          <td colspan="2" data-giorni-effettivi>${giorniEffettiviHtml(i)}</td></tr></tfoot>
       </table>
       <div class="azioni"><button type="button" class="secondario" data-azione="aggiungi-voce">+ una voce</button></div>`
     : i.periodo === "settimane" ? `
@@ -878,6 +884,20 @@ document.addEventListener("change", (ev) => {
   if (modifiche[el.dataset.cambia](el) === false) return;
   salva();
   disegna();
+});
+
+// I numeri dell'anno si contano a ogni tasto, senza ridisegnare la scheda
+// (si perderebbe la casella in cui si sta scrivendo).
+const NUMERI_ANNO = ["giorniLezione", "voce-giorni", "settimane"];
+document.addEventListener("input", (ev) => {
+  const el = ev.target.closest("[data-cambia]");
+  if (!el || !NUMERI_ANNO.includes(el.dataset.cambia) || el.value === "") return;
+  modifiche[el.dataset.cambia](el);
+  salva();
+  aggiornaStatoBackup();
+  disegnaRiepilogo();
+  const cella = $("[data-giorni-effettivi]");
+  if (cella) cella.innerHTML = giorniEffettiviHtml(imp());
 });
 
 // Il testo incollato per la scuola aggiorna solo l'anteprima.
