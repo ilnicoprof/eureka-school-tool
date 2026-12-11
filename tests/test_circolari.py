@@ -3,13 +3,14 @@ import io
 import json
 import os
 import tempfile
+import urllib.error
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from eureka.circolari.__main__ import componi_messaggio, esegui, main
 from eureka.circolari.trova_feed import candidati, feed_dichiarati
-from eureka.comune.feed import leggi, normalizza_url
+from eureka.comune.feed import leggi, normalizza_url, scarica
 from eureka.comune.notifiche import ErroreInvio, canali_configurati
 
 FIXTURE = Path(__file__).parent / "fixtures" / "feed_circolari.xml"
@@ -159,6 +160,58 @@ class TestCopiaDaAltraScuola(unittest.TestCase):
         esegui("scuola.example.it/circolare", self.stato, [canale], stampa=silenzio)
         self.assertEqual(len(canale.inviati), 1)
         self.assertIn("n. 211", canale.inviati[0])
+
+
+def errore_http(codice):
+    return urllib.error.HTTPError("https://scuola.example.it/", codice, "simulato", {}, None)
+
+
+class TestSitoCapriccioso(unittest.TestCase):
+    """Filtri anti-bot che rifiutano ogni tanto (il primo avvio reale ha preso un 415)."""
+
+    def setUp(self):
+        self.cartella = tempfile.TemporaryDirectory()
+        self.stato = Path(self.cartella.name) / "seen.json"
+        mock.patch("eureka.comune.feed.time.sleep").start()
+        self.addCleanup(mock.patch.stopall)
+
+    def tearDown(self):
+        self.cartella.cleanup()
+
+    def _risposta(self, corpo):
+        risposta = mock.MagicMock()
+        risposta.__enter__.return_value.read.return_value = corpo
+        return risposta
+
+    def test_riprova_dopo_un_rifiuto(self):
+        with mock.patch(
+            "eureka.comune.feed.urllib.request.urlopen",
+            side_effect=[errore_http(415), self._risposta(b"ok")],
+        ) as urlopen:
+            self.assertEqual(scarica("https://scuola.example.it/feed/"), b"ok")
+        self.assertEqual(urlopen.call_count, 2)
+
+    def test_404_non_riprova(self):
+        with mock.patch(
+            "eureka.comune.feed.urllib.request.urlopen", side_effect=errore_http(404)
+        ) as urlopen, self.assertRaises(urllib.error.HTTPError):
+            scarica("https://scuola.example.it/feed/")
+        self.assertEqual(urlopen.call_count, 1)
+
+    def test_rifiuto_persistente_e_solo_un_avviso(self):
+        righe = []
+        with mock.patch("eureka.comune.feed.urllib.request.urlopen", side_effect=errore_http(415)):
+            esito = esegui("https://scuola.example.it/circolare/", self.stato, [CanaleFinto()], stampa=righe.append)
+        self.assertEqual(esito, 0)
+        self.assertTrue(righe[0].startswith("::warning::"))
+        self.assertFalse(self.stato.exists())
+
+    def test_indirizzo_sbagliato_e_un_errore(self):
+        righe = []
+        with mock.patch("eureka.comune.feed.urllib.request.urlopen", side_effect=errore_http(404)):
+            esito = esegui("https://scuola.example.it/circolare/", self.stato, [CanaleFinto()], stampa=righe.append)
+        self.assertEqual(esito, 1)
+        self.assertIn("CIRCOLARI_FEED_URL", righe[0])
 
 
 class TestConfigurazione(unittest.TestCase):

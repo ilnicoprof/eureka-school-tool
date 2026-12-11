@@ -64,12 +64,17 @@ def esegui(
     try:
         contenuto = carica_feed(sorgente)
     except urllib.error.HTTPError as errore:
-        if errore.code >= 500:
-            stampa(f"::warning::Il sito risponde {errore.code}; riprovo al prossimo giro.")
-            return 0
-        # 403/404 e simili non passano da soli (es. firewall del sito che blocca GitHub).
-        stampa(f"::error::Il sito ha risposto {errore.code} {errore.reason} al feed.")
-        return 1
+        if errore.code in feed_rss.CODICI_DEFINITIVI:
+            # Indirizzo sbagliato o pagina rimossa: non si risolve da solo.
+            stampa(
+                f"::error::Il sito ha risposto {errore.code} {errore.reason}: "
+                f"controlla la variabile {VARIABILE_FEED}."
+            )
+            return 1
+        # 403, 415, 429, 5xx...: spesso è un filtro anti-bot o un sito sovraccarico
+        # che rifiuta per qualche minuto. Si riprova al prossimo giro senza allarmi.
+        stampa(f"::warning::Il sito ha risposto {errore.code} {errore.reason}; riprovo al prossimo giro.")
+        return 0
     except (urllib.error.URLError, TimeoutError, ConnectionError) as errore:
         # Sito giù o lento: capita. Non far fallire il workflow, si riprova tra pochi minuti.
         stampa(f"::warning::Feed non raggiungibile ({errore}); riprovo al prossimo giro.")

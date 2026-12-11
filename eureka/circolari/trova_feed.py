@@ -57,7 +57,7 @@ def candidati(indirizzo: str) -> list[str]:
     radice = f"{parti.scheme}://{parti.netloc}"
     elenco = [feed_rss.normalizza_url(f"{radice}/{p}") for p in PERCORSI_COMUNI]
     try:
-        html = feed_rss.scarica(radice + "/").decode("utf-8", "replace")
+        html = feed_rss.scarica(radice + "/", tentativi=1).decode("utf-8", "replace")
         # I feed con "circolar" nel nome vanno in testa, gli altri in coda.
         dichiarati = feed_dichiarati(html, radice + "/")
         dichiarati.sort(key=lambda u: "circolar" not in u.lower())
@@ -72,7 +72,7 @@ def candidati(indirizzo: str) -> list[str]:
 
 def prova(url: str) -> tuple[list[feed_rss.VoceFeed] | None, str]:
     try:
-        voci = feed_rss.leggi(feed_rss.scarica(url))
+        voci = feed_rss.leggi(feed_rss.scarica(url, tentativi=1))
     except ET.ParseError:
         return None, "non è un feed RSS"
     except Exception as errore:  # noqa: BLE001

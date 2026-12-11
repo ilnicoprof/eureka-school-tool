@@ -6,6 +6,8 @@ Solo libreria standard: niente dipendenze da installare nel workflow.
 from __future__ import annotations
 
 import html
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -46,7 +48,16 @@ def normalizza_url(url: str) -> str:
     return urllib.parse.urlunsplit(parti._replace(path=percorso + "/feed/"))
 
 
-def scarica(url: str, timeout: float = 30) -> bytes:
+# Codici che indicano un indirizzo sbagliato: riprovare non serve.
+CODICI_DEFINITIVI = {401, 404, 410}
+
+
+def scarica(url: str, timeout: float = 30, tentativi: int = 3, pausa: float = 5) -> bytes:
+    """Scarica l'URL riprovando qualche volta in caso di rifiuto o errore di rete.
+
+    Alcuni siti scolastici sono dietro filtri anti-bot che ogni tanto rifiutano una
+    richiesta (anche con codici strani come 415) e poco dopo la accettano.
+    """
     richiesta = urllib.request.Request(
         url,
         headers={
@@ -54,8 +65,18 @@ def scarica(url: str, timeout: float = 30) -> bytes:
             "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
         },
     )
-    with urllib.request.urlopen(richiesta, timeout=timeout) as risposta:
-        return risposta.read()
+    for tentativo in range(1, tentativi + 1):
+        try:
+            with urllib.request.urlopen(richiesta, timeout=timeout) as risposta:
+                return risposta.read()
+        except urllib.error.HTTPError as errore:
+            if errore.code in CODICI_DEFINITIVI or tentativo == tentativi:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if tentativo == tentativi:
+                raise
+        time.sleep(pausa)
+    raise AssertionError("non raggiungibile")
 
 
 def _testo(elemento: ET.Element, tag: str) -> str:

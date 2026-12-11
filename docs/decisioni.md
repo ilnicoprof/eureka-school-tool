@@ -47,10 +47,13 @@ dei 60 giorni.
 
 - **Primo avvio**: le circolari già pubblicate vengono registrate senza inviarle,
   altrimenti la chat verrebbe inondata.
-- **Sito giù o errore 5xx**: il workflow non fallisce, riprova al giro dopo (evita
-  una mail di errore ogni 5 minuti).
-- **Errore 403/404 o feed illeggibile**: il workflow fallisce, perché non si risolve
-  da solo (tipicamente il firewall del sito blocca i server di GitHub).
+- **Sito che rifiuta o non risponde** (403, 415, 429, 5xx, rete): lo script riprova
+  3 volte a 5 secondi di distanza; se non basta lascia un avviso e riprova al giro
+  dopo, senza far fallire il workflow. Molti siti scolastici hanno filtri anti-bot che
+  rifiutano una richiesta ogni tanto (al primo avvio reale è arrivato un 415, sparito
+  pochi minuti dopo), e un errore ogni 5 minuti vorrebbe dire una mail ogni 5 minuti.
+- **Indirizzo sbagliato (401, 404, 410) o feed illeggibile**: il workflow fallisce,
+  perché non si risolve da solo.
 - **Invio parziale**: una circolare è segnata come vista se almeno un canale l'ha
   ricevuta, per non duplicarla sui canali che funzionano.
 - **Indirizzo non configurato**: le esecuzioni programmate si saltano in silenzio.

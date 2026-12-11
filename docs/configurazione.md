@@ -87,11 +87,12 @@ un canale, aggiungere il bot come amministratore e usare l'id del canale.
 
 ## 4. Se qualcosa non va
 
-- **Errore 403 sul feed**: il firewall del sito blocca i server di GitHub.
-  Non si risolve dal codice; va chiesto a chi gestisce il sito di consentire
-  l'accesso al feed, oppure va eseguito lo script da un'altra macchina.
-- **Sito irraggiungibile o errore 5xx**: il workflow non fallisce, riprova al
-  giro successivo.
+- **Errore 404**: l'indirizzo in `CIRCOLARI_FEED_URL` è sbagliato. Rilancia
+  *Configura - trova il feed delle circolari*.
+- **Avvisi gialli con 403, 415, 429 o 5xx**: il sito ha rifiutato la richiesta per un
+  momento; il bot riprova da solo. Se l'avviso compare in **tutte** le esecuzioni per
+  ore, probabilmente il firewall del sito blocca i server di GitHub: va chiesto a chi
+  gestisce il sito di consentire l'accesso al feed.
 - **Workflow sospeso dopo 60 giorni**: succede solo se il repo non riceve
   commit per 60 giorni. Lo stato viene ricommittato a ogni nuova circolare,
   quindi durante l'anno scolastico non accade; d'estate sì. A settembre basta
