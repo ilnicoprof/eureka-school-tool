@@ -55,6 +55,12 @@ questo serve il backup.
    Per i docenti di sostegno si spunta *Docente di sostegno* e nelle caselle si
    scrive la classe in cui lavorano. Chi accetta ore eccedenti a pagamento va
    spuntato come *Disponibile a ore eccedenti*.
+
+   Un docente inserito per errore si toglie con la **✕** sulla sua riga
+   dell'elenco. In fondo all'elenco, *Elimina tutti i docenti* toglie docenti, orari,
+   ore da recuperare e registro, ma lascia impostazioni e storico; *Ricomincia da
+   zero* cancella tutto (si trova anche in **Impostazioni e backup**). Prima
+   conviene esportare un backup.
 3. Le **ore da recuperare** si modificano direttamente nell'elenco dei docenti:
    - **+** registra un permesso breve di un'ora con la data di oggi;
    - **−**, oppure scrivere il numero, registra una correzione.

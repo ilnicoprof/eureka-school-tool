@@ -413,6 +413,8 @@ function disegnaElenco() {
         <button type="button" class="icona" data-azione="residui" data-docente="${esc(d.id)}" data-delta="1"
           title="Aggiunge un'ora: permesso breve di oggi" aria-label="Permesso breve di un'ora per ${esc(d.nome)}">+</button>
       </td>
+      <td class="elimina"><button type="button" class="icona pericolo" data-azione="elimina-docente"
+        data-docente="${esc(d.id)}" title="Elimina ${esc(d.nome)}" aria-label="Elimina ${esc(d.nome)}">✕</button></td>
     </tr>`).join("");
   $("#elenco-docenti").innerHTML = `
     <div class="pannello">
@@ -422,11 +424,15 @@ function disegnaElenco() {
         <button type="submit">Aggiungi</button>
       </form>
       ${dati.docenti.length ? `<table class="elenco">
-        <thead><tr><th>Docente</th><th>Disciplina</th><th>Ore da recuperare</th></tr></thead>
+        <thead><tr><th>Docente</th><th>Disciplina</th><th>Ore da recuperare</th><th><span class="nascosto">Elimina</span></th></tr></thead>
         <tbody>${righe}</tbody></table>
         <p class="nota">Con <b>+</b> registri un permesso breve di un'ora con la data di oggi; con
           <b>−</b> o scrivendo il numero fai una correzione. Tutto resta nel Registro docenti, dove
-          puoi anche indicare un'altra data o una causale diversa.</p>` : ""}
+          puoi anche indicare un'altra data o una causale diversa.</p>
+        <div class="azioni">
+          <button type="button" class="pericolo" data-azione="elimina-tutti">Elimina tutti i docenti</button>
+          <button type="button" class="pericolo" data-azione="cancella-tutto">Ricomincia da zero</button>
+        </div>` : ""}
     </div>`;
 }
 
@@ -697,7 +703,7 @@ function disegnaImpostazioni() {
         <label class="bottone secondario">Importa backup
           <input type="file" accept=".json,application/json" data-cambia="importa" hidden></label>
         <button type="button" class="secondario" data-azione="esempio">Carica dati di esempio</button>
-        <button type="button" class="pericolo" data-azione="cancella-tutto">Cancella tutti i dati</button>
+        <button type="button" class="pericolo" data-azione="cancella-tutto">Ricomincia da zero: cancella tutto</button>
       </div>
     </div>`;
 }
@@ -743,7 +749,8 @@ const azioni = {
     mostraScheda("giornata");
   },
   "cancella-tutto"() {
-    if (!confirm("Cancello docenti, orari, residui e storico da questo browser? Senza backup non si recuperano.")) return;
+    if (!confirm("Ricomincio da zero? Cancello docenti, orari, ore da recuperare, registro, storico e "
+      + "impostazioni da questo browser. Senza backup non si recuperano.")) return;
     dati = datiVuoti();
     docenteAperto = null;
     salva();
@@ -833,10 +840,22 @@ const azioni = {
     const d = docente(b.dataset.docente);
     if (!confirm(`Elimino ${d.nome}? Le sostituzioni già registrate restano nello storico.`)) return;
     dati.docenti = dati.docenti.filter((x) => x !== d);
+    dati.movimenti = dati.movimenti.filter((m) => m.docente !== d.id);
     const g = dati.giornata;
     g.assenze = g.assenze.filter((a) => a.docente !== d.id);
     g.sostegnoLiberi = g.sostegnoLiberi.filter((id) => id !== d.id);
+    if (docenteAperto === d.id) docenteAperto = null;
+    if (docenteRegistro === d.id) docenteRegistro = null;
+    salva(); disegna();
+  },
+  "elimina-tutti"() {
+    if (!confirm(`Elimino tutti i ${dati.docenti.length} docenti con orari, ore da recuperare e registro? `
+      + "Impostazioni e storico delle sostituzioni restano. Senza backup non si recuperano.")) return;
+    dati.docenti = [];
+    dati.movimenti = [];
+    dati.giornata = giornataVuota(dati.giornata.data);
     docenteAperto = null;
+    docenteRegistro = null;
     salva(); disegna();
   },
 

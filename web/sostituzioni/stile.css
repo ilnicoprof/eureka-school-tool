@@ -292,3 +292,8 @@ input.cella { width: 4.4rem; text-align: center; text-transform: uppercase; font
   #stampa th, #stampa td { border: 1px solid #000; padding: .4rem .6rem; color: #000; font-family: var(--f-testo); font-size: 12pt; }
   #stampa .firma { margin-top: 2.5rem; text-align: right; }
 }
+
+/* Elenco docenti: colonna per eliminare */
+.nascosto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+td.elimina { width: 1%; text-align: right; }
+button.icona.pericolo { color: var(--errore); border-color: var(--errore); box-shadow: 2px 2px 0 var(--errore); }
