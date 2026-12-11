@@ -1,0 +1,636 @@
+// Interfaccia della pagina delle sostituzioni. La logica sta in logica.js.
+// Tutti i dati restano nel browser (localStorage) e nel file di backup.
+
+import {
+  GIORNI, NOMI_GIORNI, CRITERI, TIPI,
+  datiVuoti, giornataVuota, normalizzaDati, normalizzaCella, normalizzaClasse,
+  nuovoDocente, giornoDaData, oggi, proponi, conferma, annullaGiornata, riepilogoMese,
+} from "./logica.js";
+import { datiEsempio } from "./esempio.js";
+
+const CHIAVE = "eureka-sostituzioni";
+const GIORNI_SENZA_BACKUP = 7;
+
+let dati = carica();
+let schedaAttiva = "giornata";
+let docenteAperto = null;
+let meseStorico = oggi().slice(0, 7);
+let messaggio = "";
+
+// ---------------------------------------------------------------------------
+// Salvataggio
+
+function carica() {
+  try {
+    const testo = localStorage.getItem(CHIAVE);
+    if (testo) return normalizzaDati(JSON.parse(testo));
+  } catch (e) {
+    console.error(e);
+    alert("Non sono riuscito a leggere i dati salvati. Se hai un backup, importalo.");
+  }
+  return datiVuoti();
+}
+
+function salva() {
+  try {
+    localStorage.setItem(CHIAVE, JSON.stringify(dati));
+  } catch (e) {
+    console.error(e);
+    alert("Non riesco a salvare nel browser: esporta subito un backup.");
+  }
+  aggiornaStatoBackup();
+}
+
+// ---------------------------------------------------------------------------
+// Utilità
+
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[c]);
+
+const $ = (sel) => document.querySelector(sel);
+const docente = (id) => dati.docenti.find((d) => d.id === id);
+const nomeDi = (id) => docente(id)?.nome ?? "(docente eliminato)";
+const ordinati = () => [...dati.docenti].sort((a, b) => a.nome.localeCompare(b.nome, "it"));
+
+function dataEstesa(data) {
+  const [a, m, g] = data.split("-").map(Number);
+  return new Date(a, m - 1, g).toLocaleDateString("it-IT", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric",
+  });
+}
+
+function dataBreve(data) {
+  const [a, m, g] = data.split("-");
+  return `${g}/${m}/${a}`;
+}
+
+function giorniTra(da, a) {
+  const t = (s) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((t(a) - t(da)) / 86400000);
+}
+
+function scarica(nome, contenuto, tipo) {
+  const url = URL.createObjectURL(new Blob([contenuto], { type: tipo }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nome;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---------------------------------------------------------------------------
+// Testata
+
+function aggiornaStatoBackup() {
+  const el = $("#stato-backup");
+  if (!dati.docenti.length) { el.textContent = ""; return; }
+  const ultimo = dati.ultimoBackup;
+  const giorni = ultimo ? giorniTra(ultimo, oggi()) : Infinity;
+  el.className = "stato-backup" + (giorni > GIORNI_SENZA_BACKUP ? " da-fare" : "");
+  el.innerHTML = ultimo
+    ? `Ultimo backup: ${esc(dataBreve(ultimo))}`
+    : "Nessun backup esportato";
+  if (giorni > GIORNI_SENZA_BACKUP) {
+    el.innerHTML += ` · <button type="button" class="link" data-azione="esporta">esporta ora</button>`;
+  }
+}
+
+function mostraScheda(nome) {
+  schedaAttiva = nome;
+  for (const s of document.querySelectorAll(".scheda")) s.hidden = s.id !== nome;
+  for (const b of document.querySelectorAll(".schede button")) {
+    b.setAttribute("aria-current", b.dataset.scheda === nome ? "page" : "false");
+  }
+  disegna();
+}
+
+function disegna() {
+  aggiornaStatoBackup();
+  if (schedaAttiva === "giornata") disegnaGiornata();
+  if (schedaAttiva === "docenti") { disegnaElenco(); disegnaDocente(); }
+  if (schedaAttiva === "storico") disegnaStorico();
+  if (schedaAttiva === "impostazioni") disegnaImpostazioni();
+}
+
+// ---------------------------------------------------------------------------
+// Scheda Giornata
+
+function disegnaGiornata() {
+  const el = $("#giornata");
+  if (!dati.docenti.length) {
+    el.innerHTML = `
+      <div class="benvenuto">
+        <h2>Per iniziare</h2>
+        <p>Inserisci i docenti con il loro orario nella scheda <b>Docenti e orario</b>,
+           oppure riprendi un backup esportato in precedenza.</p>
+        <p>
+          <button type="button" data-azione="scheda" data-scheda="docenti">Inserisci i docenti</button>
+          <button type="button" data-azione="scheda" data-scheda="impostazioni">Importa un backup</button>
+          <button type="button" class="secondario" data-azione="esempio">Prova con dati di esempio</button>
+        </p>
+      </div>`;
+    return;
+  }
+
+  const g = dati.giornata;
+  const giorno = giornoDaData(g.data);
+  const risultato = proponi(dati, g);
+  const presenti = ordinati().filter((d) => !g.assenze.some((a) => a.docente === d.id));
+  const sostegno = ordinati().filter((d) => d.sostegno);
+  const confermate = risultato.ore.filter((o) => o.confermata).length;
+  const daConfermare = risultato.ore.filter((o) => !o.confermata && o.scelto).length;
+
+  el.innerHTML = `
+    <div class="riga-data">
+      <label>Giorno <input type="date" data-cambia="data" value="${esc(g.data)}"></label>
+      <span class="giorno">${giorno ? NOMI_GIORNI[giorno] : "Domenica"}</span>
+    </div>
+
+    <div class="pannello">
+      <h2>Docenti assenti</h2>
+      <select data-cambia="aggiungi-assente" aria-label="Aggiungi un docente assente">
+        <option value="">+ Aggiungi un docente assente…</option>
+        ${presenti.map((d) => `<option value="${esc(d.id)}">${esc(d.nome)}</option>`).join("")}
+      </select>
+      ${g.assenze.length ? `<ul class="assenti">${g.assenze.map((a) => rigaAssente(a, giorno)).join("")}</ul>`
+        : `<p class="nota">Nessun assente inserito.</p>`}
+
+      <details ${g.classiAssenti.length || g.sostegnoLiberi.length ? "open" : ""}>
+        <summary>Uscite didattiche e alunni assenti</summary>
+        <label class="campo">Classi fuori sede (separate da virgola)
+          <input type="text" data-cambia="classi-assenti" placeholder="es. 3A, 3B"
+                 value="${esc(g.classiAssenti.join(", "))}">
+        </label>
+        <p class="nota">Le loro lezioni non vanno coperte e i loro docenti, se restano a scuola,
+          contano come a disposizione. Chi accompagna la classe va segnato tra gli assenti.</p>
+        ${sostegno.length ? `
+          <fieldset class="campo"><legend>Docenti di sostegno con l'alunno assente</legend>
+            ${sostegno.map((d) => `<label class="spunta"><input type="checkbox" data-cambia="sostegno-libero"
+              value="${esc(d.id)}" ${g.sostegnoLiberi.includes(d.id) ? "checked" : ""}> ${esc(d.nome)}</label>`).join("")}
+          </fieldset>` : ""}
+      </details>
+    </div>
+
+    <div class="pannello">
+      <h2>Proposta di sostituzione</h2>
+      ${messaggio ? `<p class="successo">${esc(messaggio)}</p>` : ""}
+      ${risultato.avvisi.map((a) => `<p class="avviso">${esc(a)}</p>`).join("")}
+      ${risultato.ore.length ? tabellaProposta(risultato) : g.assenze.length && giorno
+        ? `<p class="nota">Nessuna ora da coprire.</p>` : ""}
+      <div class="azioni">
+        ${daConfermare ? `<button type="button" data-azione="conferma">Conferma ${daConfermare === 1
+          ? "la sostituzione" : `le ${daConfermare} sostituzioni`}</button>` : ""}
+        ${risultato.ore.length ? `<button type="button" class="secondario" data-azione="stampa">Stampa il foglio</button>` : ""}
+        ${Object.keys(g.scelte).length ? `<button type="button" class="secondario" data-azione="ripristina">Torna alla proposta automatica</button>` : ""}
+        ${confermate ? `<button type="button" class="pericolo" data-azione="annulla-giornata">Annulla le conferme del giorno</button>` : ""}
+      </div>
+    </div>`;
+  messaggio = "";
+}
+
+function rigaAssente(a, giorno) {
+  const d = docente(a.docente);
+  if (!d) return "";
+  const ore = [];
+  for (let ora = 1; ora <= dati.impostazioni.oreGiorno; ora++) {
+    const v = giorno ? normalizzaCella(d.orario[giorno]?.[ora - 1]) : "";
+    if (!v) continue;
+    const attiva = a.ore === null || a.ore.includes(ora);
+    ore.push(`<button type="button" class="ora ${attiva ? "attiva" : ""}" aria-pressed="${attiva}"
+      data-azione="ora-assenza" data-docente="${esc(d.id)}" data-ora="${ora}"
+      title="${esc(v === "D" ? "a disposizione" : v)}">${ora}ª</button>`);
+  }
+  return `<li>
+    <span class="nome">${esc(d.nome)}</span>
+    <span class="ore">${ore.join("") || `<span class="nota">oggi non ha ore</span>`}</span>
+    <span class="nota">${a.ore === null ? "tutto il giorno" : "solo le ore evidenziate"}</span>
+    <button type="button" class="icona" data-azione="togli-assente" data-docente="${esc(d.id)}"
+      aria-label="Togli ${esc(d.nome)} dagli assenti">✕</button>
+  </li>`;
+}
+
+function tabellaProposta(risultato) {
+  const righe = risultato.ore.map((o) => {
+    if (o.confermata) {
+      return `<tr class="confermata">
+        <td>${o.ora}ª</td><td>${esc(o.classe)}</td><td>${esc(o.nomeAssente)}</td>
+        <td><b>${esc(o.scelto.nome)}</b> <span class="etichetta">confermata</span></td>
+        <td>${esc(TIPI[o.scelto.tipo] || "")}</td><td></td></tr>`;
+    }
+    const scelto = o.scelto?.id ?? "";
+    const opzioni = o.candidati.map((c) =>
+      `<option value="${esc(c.id)}" ${c.id === scelto ? "selected" : ""}>${esc(c.nome)} · ${esc(TIPI[c.tipo])}</option>`);
+    opzioni.push(`<option value="" ${scelto === "" ? "selected" : ""}>— lascia scoperta —</option>`);
+    const alternative = o.candidati.filter((c) => c.id !== scelto).slice(0, 3).map((c) => esc(c.nome)).join(", ");
+    return `<tr class="${o.scelto ? "" : "scoperta"}">
+      <td>${o.ora}ª</td><td>${esc(o.classe)}</td><td>${esc(o.nomeAssente)}</td>
+      <td><select data-cambia="scelta" data-chiave="${esc(o.chiave)}"
+        aria-label="Sostituto per la ${o.ora}ª ora in ${esc(o.classe)}">${opzioni.join("")}</select></td>
+      <td class="motivo">${o.scelto ? esc(o.scelto.motivo) : o.candidati.length ? "lasciata scoperta" : "nessun docente disponibile"}</td>
+      <td class="nota">${alternative || "—"}</td>
+    </tr>`;
+  });
+  return `<div class="tabella-scorre"><table class="proposta">
+    <thead><tr><th>Ora</th><th>Classe</th><th>Assente</th><th>Sostituto</th><th>Perché</th><th>Alternative</th></tr></thead>
+    <tbody>${righe.join("")}</tbody></table></div>`;
+}
+
+function stampa() {
+  const g = dati.giornata;
+  const r = proponi(dati, g);
+  const conAssente = dati.impostazioni.stampaAssente;
+  const righe = r.ore.map((o) => `<tr><td>${o.ora}ª</td><td>${esc(o.classe)}</td>
+    <td>${o.scelto ? esc(o.scelto.nome) : "<i>da definire</i>"}</td>
+    ${conAssente ? `<td>${esc(o.nomeAssente)}</td>` : ""}</tr>`).join("");
+  $("#stampa").innerHTML = `
+    <h1>Sostituzioni di ${esc(dataEstesa(g.data))}</h1>
+    <table><thead><tr><th>Ora</th><th>Classe</th><th>Docente in classe</th>
+      ${conAssente ? "<th>In sostituzione di</th>" : ""}</tr></thead><tbody>${righe}</tbody></table>
+    <p class="firma">Il referente per le sostituzioni</p>`;
+  window.print();
+}
+
+// ---------------------------------------------------------------------------
+// Scheda Docenti e orario
+
+function disegnaElenco() {
+  const righe = ordinati().map((d) => `
+    <tr class="${d.id === docenteAperto ? "aperto" : ""}">
+      <td><button type="button" class="link" data-azione="apri-docente" data-docente="${esc(d.id)}">${esc(d.nome)}</button></td>
+      <td>${esc(d.disciplina)}${d.sostegno ? ' <span class="etichetta">sostegno</span>' : ""}${d.eccedenti ? ' <span class="etichetta">eccedenti</span>' : ""}</td>
+      <td class="residui">
+        <button type="button" class="icona" data-azione="residui" data-docente="${esc(d.id)}" data-delta="-1" aria-label="Un'ora in meno">−</button>
+        <span>${d.residui}</span>
+        <button type="button" class="icona" data-azione="residui" data-docente="${esc(d.id)}" data-delta="1" aria-label="Un'ora in più">+</button>
+      </td>
+    </tr>`).join("");
+  $("#elenco-docenti").innerHTML = `
+    <div class="pannello">
+      <h2>Docenti (${dati.docenti.length})</h2>
+      <form class="aggiungi" data-azione-form="aggiungi-docente">
+        <input type="text" name="nome" placeholder="Nome o iniziali, es. M. R." required aria-label="Nome del nuovo docente">
+        <button type="submit">Aggiungi</button>
+      </form>
+      ${dati.docenti.length ? `<table class="elenco">
+        <thead><tr><th>Docente</th><th>Disciplina</th><th>Ore da recuperare</th></tr></thead>
+        <tbody>${righe}</tbody></table>` : `<p class="nota">Ancora nessun docente.</p>`}
+    </div>`;
+}
+
+function disegnaDocente() {
+  const el = $("#scheda-docente");
+  const d = docente(docenteAperto);
+  if (!d) {
+    el.innerHTML = dati.docenti.length
+      ? `<div class="pannello nota">Scegli un docente dall'elenco per modificarne l'orario.</div>` : "";
+    return;
+  }
+  const imp = dati.impostazioni;
+  const giorni = GIORNI.filter((g) => imp.giorni.includes(g));
+  let griglia = `<tr><th></th>${giorni.map((g) => `<th>${NOMI_GIORNI[g].slice(0, 3)}</th>`).join("")}</tr>`;
+  for (let ora = 1; ora <= imp.oreGiorno; ora++) {
+    griglia += `<tr><th>${ora}ª</th>${giorni.map((g) => `<td><input type="text" class="cella"
+      data-cambia="cella" data-giorno="${g}" data-ora="${ora}" maxlength="12"
+      aria-label="${NOMI_GIORNI[g]}, ${ora}ª ora" value="${esc(d.orario[g]?.[ora - 1] ?? "")}"></td>`).join("")}</tr>`;
+  }
+  el.innerHTML = `
+    <div class="pannello">
+      <h2>${esc(d.nome)}</h2>
+      <div class="campi">
+        <label class="campo">Nome <input type="text" data-cambia="campo" data-campo="nome" value="${esc(d.nome)}"></label>
+        <label class="campo">Disciplina <input type="text" data-cambia="campo" data-campo="disciplina" value="${esc(d.disciplina)}"></label>
+        <label class="campo">Ore da recuperare <input type="number" min="0" data-cambia="campo" data-campo="residui" value="${d.residui}"></label>
+      </div>
+      <label class="spunta"><input type="checkbox" data-cambia="campo" data-campo="sostegno" ${d.sostegno ? "checked" : ""}>
+        Docente di sostegno <span class="nota">(proposto solo se ha ore da recuperare e in quell'ora è libero)</span></label>
+      <label class="spunta"><input type="checkbox" data-cambia="campo" data-campo="eccedenti" ${d.eccedenti ? "checked" : ""}>
+        Disponibile a ore eccedenti</label>
+      <h3>Orario settimanale</h3>
+      <p class="nota">In ogni casella scrivi la classe (es. <b>2B</b>), <b>D</b> se è a disposizione,
+        oppure lasciala vuota se è libero. Per il sostegno scrivi la classe in cui lavora.</p>
+      <div class="tabella-scorre"><table class="griglia">${griglia}</table></div>
+      <div class="azioni">
+        <button type="button" class="pericolo" data-azione="elimina-docente" data-docente="${esc(d.id)}">Elimina docente</button>
+      </div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Scheda Storico
+
+function disegnaStorico() {
+  const voci = dati.storico.filter((s) => s.data.slice(0, 7) === meseStorico);
+  const riepilogo = riepilogoMese(dati, meseStorico);
+  $("#storico").innerHTML = `
+    <div class="pannello">
+      <div class="riga-data">
+        <label>Mese <input type="month" data-cambia="mese" value="${esc(meseStorico)}"></label>
+        ${voci.length ? `<button type="button" class="secondario" data-azione="csv">Scarica il mese in CSV</button>` : ""}
+      </div>
+      ${voci.length ? `
+        <h2>Riepilogo per docente</h2>
+        <table class="elenco"><thead><tr><th>Docente</th><th>A disposizione</th><th>Recupero ore</th>
+          <th>Ore eccedenti</th><th>Totale</th></tr></thead><tbody>
+          ${riepilogo.map((r) => `<tr><td>${esc(r.nome)}</td><td>${r.disposizione}</td><td>${r.recupero}</td>
+            <td>${r.eccedente}</td><td><b>${r.totale}</b></td></tr>`).join("")}
+        </tbody></table>
+        <h2>Registro</h2>
+        <div class="tabella-scorre"><table class="elenco"><thead><tr><th>Data</th><th>Ora</th><th>Classe</th>
+          <th>Sostituto</th><th>Assente</th><th>Tipo</th></tr></thead><tbody>
+          ${voci.map((s) => `<tr><td>${esc(dataBreve(s.data))}</td><td>${s.ora}ª</td>
+            <td>${esc(s.classe)}</td><td>${esc(s.nomeSostituto)}</td><td>${esc(s.nomeAssente)}</td>
+            <td>${esc(TIPI[s.tipo] || s.tipo)}</td></tr>`).join("")}
+        </tbody></table></div>` : `<p class="nota">Nessuna sostituzione registrata in questo mese.</p>`}
+    </div>`;
+}
+
+function csvMese() {
+  const cella = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const righe = [["Data", "Ora", "Classe", "Sostituto", "Assente", "Tipo"]];
+  for (const s of dati.storico.filter((s) => s.data.slice(0, 7) === meseStorico)) {
+    righe.push([s.data, s.ora, s.classe, s.nomeSostituto, s.nomeAssente, TIPI[s.tipo] || s.tipo]);
+  }
+  // Punto e virgola e BOM: così Excel in italiano apre il file con le colonne giuste.
+  const testo = "﻿" + righe.map((r) => r.map(cella).join(";")).join("\r\n");
+  scarica(`sostituzioni-${meseStorico}.csv`, testo, "text/csv;charset=utf-8");
+}
+
+// ---------------------------------------------------------------------------
+// Scheda Impostazioni e backup
+
+function disegnaImpostazioni() {
+  const imp = dati.impostazioni;
+  const attivi = imp.criteri;
+  const spenti = Object.keys(CRITERI).filter((k) => !attivi.includes(k));
+  const criterio = (k, i) => `<li>
+    <label class="spunta"><input type="checkbox" data-cambia="criterio" value="${k}" ${attivi.includes(k) ? "checked" : ""}>
+      ${esc(CRITERI[k].etichetta)}</label>
+    ${attivi.includes(k) ? `
+      <button type="button" class="icona" data-azione="sposta-criterio" data-criterio="${k}" data-delta="-1"
+        ${i === 0 ? "disabled" : ""} aria-label="Sposta su">↑</button>
+      <button type="button" class="icona" data-azione="sposta-criterio" data-criterio="${k}" data-delta="1"
+        ${i === attivi.length - 1 ? "disabled" : ""} aria-label="Sposta giù">↓</button>` : ""}
+  </li>`;
+
+  $("#impostazioni").innerHTML = `
+    <div class="pannello">
+      <h2>Orario scolastico</h2>
+      <fieldset class="campo"><legend>Giorni di lezione</legend>
+        ${GIORNI.map((g) => `<label class="spunta in-riga"><input type="checkbox" data-cambia="giorno" value="${g}"
+          ${imp.giorni.includes(g) ? "checked" : ""}> ${NOMI_GIORNI[g]}</label>`).join("")}
+      </fieldset>
+      <label class="campo">Ore al giorno <input type="number" min="1" max="12" data-cambia="imp" data-campo="oreGiorno" value="${imp.oreGiorno}"></label>
+    </div>
+
+    <div class="pannello">
+      <h2>Criteri di scelta</h2>
+      <p class="nota">Possono sostituire: chi è a disposizione, chi ha ore da recuperare e chi
+        è disponibile a ore eccedenti, purché in quell'ora sia libero e a scuola.
+        I docenti di sostegno solo per recuperare ore. Tra questi, la proposta segue
+        l'ordine qui sotto: si guarda il primo criterio, a parità il secondo, e così via.</p>
+      <ol class="criteri">${attivi.map(criterio).join("")}${spenti.map((k) => criterio(k, -1)).join("")}</ol>
+      <label class="campo">Massimo di sostituzioni per docente nello stesso giorno (0 = nessun limite)
+        <input type="number" min="0" max="12" data-cambia="imp" data-campo="tettoGiornaliero" value="${imp.tettoGiornaliero}"></label>
+      <label class="spunta"><input type="checkbox" data-cambia="imp" data-campo="oraDopo" ${imp.oraDopo ? "checked" : ""}>
+        Proponi anche chi ha appena finito le sue ore (si ferma un'ora in più)</label>
+      <label class="spunta"><input type="checkbox" data-cambia="imp" data-campo="stampaAssente" ${imp.stampaAssente ? "checked" : ""}>
+        Nel foglio da stampare indica anche il docente assente</label>
+    </div>
+
+    <div class="pannello">
+      <h2>Backup</h2>
+      <p class="nota">I dati sono salvati solo in questo browser. Esporta un backup almeno una
+        volta a settimana e conservalo sul Drive della scuola: serve anche per lavorare da un
+        altro computer. Il file contiene dati personali dei colleghi: non pubblicarlo.</p>
+      <div class="azioni">
+        <button type="button" data-azione="esporta">Esporta backup</button>
+        <label class="bottone secondario">Importa backup
+          <input type="file" accept=".json,application/json" data-cambia="importa" hidden></label>
+        <button type="button" class="secondario" data-azione="esempio">Carica dati di esempio</button>
+        <button type="button" class="pericolo" data-azione="cancella-tutto">Cancella tutti i dati</button>
+      </div>
+    </div>`;
+}
+
+function esporta() {
+  dati.ultimoBackup = oggi();
+  salva();
+  scarica(`sostituzioni-backup-${oggi()}.json`, JSON.stringify(dati, null, 2), "application/json");
+  disegna();
+}
+
+function importa(file) {
+  const lettore = new FileReader();
+  lettore.onload = () => {
+    try {
+      const nuovi = normalizzaDati(JSON.parse(lettore.result));
+      if (dati.docenti.length && !confirm("Il backup sostituirà tutti i dati attuali. Procedo?")) return;
+      dati = nuovi;
+      docenteAperto = null;
+      salva();
+      alert(`Backup importato: ${dati.docenti.length} docenti, ${dati.storico.length} sostituzioni nello storico.`);
+      mostraScheda("giornata");
+    } catch (e) {
+      alert("Il file non è un backup valido delle sostituzioni.");
+    }
+  };
+  lettore.readAsText(file);
+}
+
+// ---------------------------------------------------------------------------
+// Azioni (clic) e modifiche (change)
+
+const azioni = {
+  scheda: (b) => mostraScheda(b.dataset.scheda),
+  esporta,
+  stampa,
+  csv: csvMese,
+
+  esempio() {
+    if (dati.docenti.length && !confirm("I dati di esempio sostituiranno quelli attuali. Procedo?")) return;
+    dati = datiEsempio();
+    salva();
+    mostraScheda("giornata");
+  },
+  "cancella-tutto"() {
+    if (!confirm("Cancello docenti, orari, residui e storico da questo browser? Senza backup non si recuperano.")) return;
+    dati = datiVuoti();
+    docenteAperto = null;
+    salva();
+    mostraScheda("giornata");
+  },
+
+  "togli-assente"(b) {
+    const g = dati.giornata;
+    g.assenze = g.assenze.filter((a) => a.docente !== b.dataset.docente);
+    salva(); disegna();
+  },
+  "ora-assenza"(b) {
+    const a = dati.giornata.assenze.find((x) => x.docente === b.dataset.docente);
+    const ora = Number(b.dataset.ora);
+    if (a.ore === null) {
+      const giorno = giornoDaData(dati.giornata.data);
+      const d = docente(a.docente);
+      a.ore = [];
+      for (let k = 1; k <= dati.impostazioni.oreGiorno; k++) {
+        if (normalizzaCella(d.orario[giorno]?.[k - 1])) a.ore.push(k);
+      }
+    }
+    a.ore = a.ore.includes(ora) ? a.ore.filter((k) => k !== ora) : [...a.ore, ora].sort((x, y) => x - y);
+    if (!a.ore.length) dati.giornata.assenze = dati.giornata.assenze.filter((x) => x !== a);
+    salva(); disegna();
+  },
+  conferma() {
+    const { dati: nuovi, registrate } = conferma(dati, dati.giornata, proponi(dati, dati.giornata));
+    dati = nuovi;
+    dati.giornata.scelte = {};
+    messaggio = `Registrate ${registrate} ${registrate === 1 ? "sostituzione" : "sostituzioni"}; le ore da recuperare sono state aggiornate.`;
+    salva(); disegna();
+  },
+  ripristina() {
+    dati.giornata.scelte = {};
+    salva(); disegna();
+  },
+  "annulla-giornata"() {
+    if (!confirm("Tolgo dallo storico le sostituzioni confermate oggi e restituisco le ore di recupero?")) return;
+    dati = annullaGiornata(dati, dati.giornata.data).dati;
+    salva(); disegna();
+  },
+
+  "apri-docente"(b) {
+    docenteAperto = b.dataset.docente;
+    disegna();
+  },
+  residui(b) {
+    const d = docente(b.dataset.docente);
+    d.residui = Math.max(0, d.residui + Number(b.dataset.delta));
+    salva(); disegna();
+  },
+  "elimina-docente"(b) {
+    const d = docente(b.dataset.docente);
+    if (!confirm(`Elimino ${d.nome}? Le sostituzioni già registrate restano nello storico.`)) return;
+    dati.docenti = dati.docenti.filter((x) => x !== d);
+    const g = dati.giornata;
+    g.assenze = g.assenze.filter((a) => a.docente !== d.id);
+    g.sostegnoLiberi = g.sostegnoLiberi.filter((id) => id !== d.id);
+    docenteAperto = null;
+    salva(); disegna();
+  },
+
+  "sposta-criterio"(b) {
+    const c = dati.impostazioni.criteri;
+    const i = c.indexOf(b.dataset.criterio);
+    const j = i + Number(b.dataset.delta);
+    if (i < 0 || j < 0 || j >= c.length) return;
+    [c[i], c[j]] = [c[j], c[i]];
+    salva(); disegna();
+  },
+};
+
+const modifiche = {
+  data(el) {
+    if (!el.value) return;
+    dati.giornata = giornataVuota(el.value);
+    salva(); disegna();
+  },
+  "aggiungi-assente"(el) {
+    if (!el.value) return;
+    dati.giornata.assenze.push({ docente: el.value, ore: null });
+    salva(); disegna();
+  },
+  "classi-assenti"(el) {
+    dati.giornata.classiAssenti = el.value.split(/[,;\s]+/).map(normalizzaClasse).filter(Boolean);
+    salva(); disegna();
+  },
+  "sostegno-libero"(el) {
+    const g = dati.giornata;
+    g.sostegnoLiberi = g.sostegnoLiberi.filter((id) => id !== el.value);
+    if (el.checked) g.sostegnoLiberi.push(el.value);
+    salva(); disegna();
+  },
+  scelta(el) {
+    dati.giornata.scelte[el.dataset.chiave] = el.value;
+    salva(); disegna();
+  },
+
+  campo(el) {
+    const d = docente(docenteAperto);
+    const campo = el.dataset.campo;
+    if (el.type === "checkbox") d[campo] = el.checked;
+    else if (campo === "residui") d.residui = Math.max(0, Math.round(Number(el.value) || 0));
+    else if (campo === "nome") d.nome = el.value.trim() || d.nome;
+    else d[campo] = el.value.trim();
+    salva();
+    disegnaElenco();
+    $("#scheda-docente h2").textContent = d.nome;
+  },
+  cella(el) {
+    // Si aggiorna solo la casella, senza ridisegnare: così il tasto Tab
+    // continua a scorrere la griglia senza perdere il punto.
+    const d = docente(docenteAperto);
+    const v = normalizzaCella(el.value);
+    el.value = v;
+    d.orario[el.dataset.giorno][Number(el.dataset.ora) - 1] = v;
+    salva();
+  },
+
+  mese(el) {
+    if (el.value) meseStorico = el.value;
+    disegna();
+  },
+
+  giorno(el) {
+    const imp = dati.impostazioni;
+    const scelti = new Set(imp.giorni);
+    if (el.checked) scelti.add(el.value); else scelti.delete(el.value);
+    imp.giorni = GIORNI.filter((g) => scelti.has(g));
+    salva(); disegna();
+  },
+  imp(el) {
+    const imp = dati.impostazioni;
+    const campo = el.dataset.campo;
+    if (el.type === "checkbox") imp[campo] = el.checked;
+    else imp[campo] = Number(el.value) || 0;
+    dati = normalizzaDati(dati); // adegua le griglie se cambia il numero di ore
+    salva(); disegna();
+  },
+  criterio(el) {
+    const imp = dati.impostazioni;
+    imp.criteri = imp.criteri.filter((k) => k !== el.value);
+    if (el.checked) imp.criteri.push(el.value);
+    salva(); disegna();
+  },
+  importa(el) {
+    if (el.files[0]) importa(el.files[0]);
+    el.value = "";
+  },
+};
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-azione]");
+  if (b && azioni[b.dataset.azione]) azioni[b.dataset.azione](b, e);
+});
+
+document.addEventListener("change", (e) => {
+  const el = e.target.closest("[data-cambia]");
+  if (el && modifiche[el.dataset.cambia]) modifiche[el.dataset.cambia](el);
+});
+
+document.addEventListener("submit", (e) => {
+  const form = e.target.closest("[data-azione-form='aggiungi-docente']");
+  if (!form) return;
+  e.preventDefault();
+  const nome = form.elements.nome.value.trim();
+  if (!nome) return;
+  const d = nuovoDocente(dati, nome);
+  dati.docenti.push(d);
+  docenteAperto = d.id;
+  salva(); disegna();
+  $("#scheda-docente input[data-campo='disciplina']")?.focus();
+});
+
+// La giornata in corso è salvata, ma se la si era preparata per un giorno ormai
+// passato si riparte da oggi (le sostituzioni confermate restano nello storico).
+if (dati.giornata.data < oggi()) dati.giornata = giornataVuota(oggi());
+mostraScheda("giornata");

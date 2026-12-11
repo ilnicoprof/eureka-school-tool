@@ -1,0 +1,38 @@
+name: Pagine web
+
+# Pubblica la cartella web/ su GitHub Pages: le mini app che girano nel browser
+# (per ora le sostituzioni). Sul sito va solo il programma: i dati restano nel
+# browser di chi lo usa.
+#
+# Va attivato una volta: Settings → Pages → Source: "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/pagine.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pagine
+  cancel-in-progress: true
+
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.pubblicazione.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: pubblicazione
+        uses: actions/deploy-pages@v4

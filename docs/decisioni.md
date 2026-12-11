@@ -77,3 +77,57 @@ CallMeBot, gratuito ma gestito da un privato. I dettagli sono in
 
 I nomi dei bot sono pubblici e ricercabili. Meglio evitare il nome della scuola:
 chi lo trovasse potrebbe scambiarlo per un canale ufficiale dell'istituto.
+
+## Sostituzioni: perché una pagina web e non Python su GitHub Actions
+
+Le sostituzioni lavorano su dati personali dei colleghi: assenze (che possono far
+intuire motivi di salute), ore da recuperare, orari. In un repository pubblico non
+possono stare, e un workflow di Actions dovrebbe leggerli da qualche parte su GitHub.
+Inoltre chi organizza le sostituzioni non deve aprire un terminale.
+
+Per questo la mini app è una pagina HTML e JavaScript in `web/sostituzioni/`,
+pubblicata con GitHub Pages: sul sito c'è solo il programma, i dati restano nel
+browser di chi la usa (localStorage) e nel file di backup che esporta. Niente server,
+niente account, niente costi. È un'eccezione voluta alla regola "solo Python":
+le mini app che girano nel browser stanno in `web/<nome>/`, quelle in Python
+restano in `eureka/<nome>/`.
+
+Niente CDN: la pagina non scarica codice da terzi, così nessuno può alterarla e
+funziona anche con una rete scolastica filtrata. Per ora non usa librerie; quando
+servirà leggere l'Excel se ne terrà una copia nel repository.
+
+La logica (`logica.js`) è separata dall'interfaccia (`app.js`) e non tocca la
+pagina: si prova con il test runner di Node, agganciato a `python -m unittest`
+da `tests/test_sostituzioni.py` (saltato se Node manca; sui runner di GitHub c'è).
+
+## Sostituzioni: criteri in ordine di priorità, non punteggi
+
+Con i punteggi pesati ("+3 se insegna nella classe, +2 se ha ore da recuperare")
+una proposta si spiega solo con un numero. Con un ordine di priorità si spiega
+con una frase ("a disposizione, insegna in 2B"), che rimanda a un criterio
+deliberato: è come si decide davvero a scuola e regge a una contestazione.
+L'ordine è modificabile dalla pagina, per seguire il regolamento di ogni istituto.
+
+## Sostituzioni: chi viene proposto
+
+- **Solo chi è tenuto o disponibile**: a disposizione, con ore da recuperare
+  (i permessi brevi si restituiscono prioritariamente con supplenze), oppure
+  disponibile a ore eccedenti. Chi è libero senza obblighi non si propone.
+- **Solo chi è a scuola**: ora a disposizione, ora buca, oppure l'ora subito dopo
+  la fine del suo orario. Entrare prima non si propone: andrebbe chiesto il giorno
+  precedente.
+- **Sostegno**: solo se ha ore da recuperare e in quell'ora non è in classe.
+  Spostare un docente di sostegno dal suo alunno ha implicazioni delicate.
+  Se l'alunno è assente, il docente si può segnare come libero.
+- **Tetto giornaliero** (2 se non si cambia): evita di caricare sempre le stesse
+  persone, insieme al criterio di equità sul mese.
+- **Ore trattate in ordine**: chi copre la 2ª ora ha una sostituzione in più e
+  un'ora di recupero in meno quando si valuta la 3ª. Una scelta cambiata a mano
+  ricalcola le ore successive.
+
+## Sostituzioni: inserimento a mano prima dell'Excel
+
+L'inserimento a mano non dipende dal programma degli orari usato dalla scuola, e
+serve comunque per le correzioni in corso d'anno. Il caricamento da Excel verrà
+aggiunto sopra, sullo stesso formato dei dati: ogni casella dell'orario è una
+classe, `D` (a disposizione) o vuota.

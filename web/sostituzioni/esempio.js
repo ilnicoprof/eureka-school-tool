@@ -1,0 +1,35 @@
+// Dati inventati per provare la pagina e per i test. Solo iniziali, nessun
+// riferimento a persone o scuole reali.
+
+import { GIORNI, impostazioniPredefinite, giornataVuota, oggi } from "./logica.js";
+
+// Una giornata tipo per docente, ripetuta uguale dal lunedì al venerdì:
+// sei ore, "-" = libero, "D" = a disposizione, altrimenti la classe.
+const DOCENTI = [
+  { nome: "M. R.", disciplina: "Lettere", residui: 0, giorno: "1A 1A 2A - 3A 3A" },
+  { nome: "L. B.", disciplina: "Matematica e scienze", residui: 2, giorno: "2A 3A - 1A 1B -" },
+  { nome: "G. V.", disciplina: "Inglese", residui: 0, giorno: "3A - 1A 2A - 2B" },
+  { nome: "A. C.", disciplina: "Tecnologia", residui: 0, giorno: "1B 2B 3B - - -" },
+  { nome: "F. P.", disciplina: "Arte e immagine", residui: 1, giorno: "- 1B 2B 3B 2A -" },
+  { nome: "S. T.", disciplina: "Lettere", residui: 0, giorno: "2B D D 1B D 1A" },
+  { nome: "E. M.", disciplina: "Sostegno", residui: 2, sostegno: true, giorno: "- 2B 2B 3B 3B -" },
+  { nome: "P. D.", disciplina: "Musica", residui: 0, eccedenti: true, giorno: "3B - 1B 2B - 1B" },
+];
+
+export function datiEsempio() {
+  const impostazioni = impostazioniPredefinite();
+  const docenti = DOCENTI.map((d, i) => {
+    const ore = d.giorno.split(" ").map((v) => (v === "-" ? "" : v));
+    const orario = {};
+    for (const g of GIORNI) orario[g] = impostazioni.giorni.includes(g) ? [...ore] : Array(6).fill("");
+    return {
+      id: "d" + (i + 1), nome: d.nome, disciplina: d.disciplina,
+      sostegno: Boolean(d.sostegno), eccedenti: Boolean(d.eccedenti),
+      residui: d.residui, orario,
+    };
+  });
+  return {
+    versione: 1, impostazioni, docenti, storico: [],
+    giornata: giornataVuota(oggi()), ultimoBackup: null,
+  };
+}

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Sostituzioni · Eureka! School Tool</title>
+  <link rel="stylesheet" href="stile.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="testata">
+    <div class="titolo">
+      <h1>Sostituzioni</h1>
+      <span class="sottotitolo">Eureka! School Tool</span>
+    </div>
+    <nav class="schede" aria-label="Sezioni">
+      <button type="button" data-azione="scheda" data-scheda="giornata">Giornata</button>
+      <button type="button" data-azione="scheda" data-scheda="docenti">Docenti e orario</button>
+      <button type="button" data-azione="scheda" data-scheda="storico">Storico</button>
+      <button type="button" data-azione="scheda" data-scheda="impostazioni">Impostazioni e backup</button>
+    </nav>
+    <p id="stato-backup" class="stato-backup"></p>
+  </header>
+
+  <main>
+    <section id="giornata" class="scheda" hidden></section>
+    <section id="docenti" class="scheda" hidden>
+      <div class="due-colonne">
+        <div id="elenco-docenti"></div>
+        <div id="scheda-docente"></div>
+      </div>
+    </section>
+    <section id="storico" class="scheda" hidden></section>
+    <section id="impostazioni" class="scheda" hidden></section>
+    <noscript><p class="avviso">Per funzionare la pagina ha bisogno di JavaScript.</p></noscript>
+  </main>
+
+  <section id="stampa" aria-hidden="true"></section>
+
+  <footer class="piede">
+    I dati restano solo in questo browser: non vengono inviati a nessun server.
+    Esporta un backup ogni tanto e conservalo sul Drive della scuola.
+    La proposta è un aiuto: la decisione resta di chi organizza le sostituzioni.
+  </footer>
+</body>
+</html>

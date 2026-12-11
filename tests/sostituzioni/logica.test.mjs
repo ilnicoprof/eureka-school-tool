@@ -1,0 +1,227 @@
+// Test della logica delle sostituzioni. Si lanciano con
+//   node --test tests/sostituzioni/
+// oppure, insieme a tutti gli altri, con python -m unittest -v.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  proponi, conferma, annullaGiornata, riepilogoMese, normalizzaDati,
+  giornataVuota, giornoDaData, nuovoDocente,
+} from "../../web/sostituzioni/logica.js";
+import { datiEsempio } from "../../web/sostituzioni/esempio.js";
+
+const VENERDI = "2026-12-11";
+const SABATO = "2026-12-12";
+
+// Nei dati d'esempio: d1 M. R., d2 L. B., d3 G. V., d4 A. C., d5 F. P.,
+// d6 S. T. (potenziamento), d7 E. M. (sostegno), d8 P. D. (ore eccedenti).
+function giornata(assenze, altro = {}) {
+  return {
+    ...giornataVuota(VENERDI),
+    assenze: assenze.map((a) => (typeof a === "string" ? { docente: a, ore: null } : a)),
+    ...altro,
+  };
+}
+
+const sintesi = (r) => r.ore.map((o) => [o.ora, o.classe, o.scelto?.nome ?? null]);
+
+test("giorno della settimana da una data", () => {
+  assert.equal(giornoDaData(VENERDI), "ven");
+  assert.equal(giornoDaData(SABATO), "sab");
+  assert.equal(giornoDaData("2026-12-13"), null);
+});
+
+test("assenza di un giorno intero: proposta ora per ora", () => {
+  const r = proponi(datiEsempio(), giornata(["d1"]));
+  assert.deepEqual(sintesi(r), [
+    [1, "1A", null],      // alla 1ª nessuno è a scuola e libero
+    [2, "1A", "S. T."],   // a disposizione, stessa classe e disciplina
+    [3, "2A", "S. T."],   // ancora a disposizione: seconda sostituzione del giorno
+    [5, "3A", "P. D."],   // S. T. ha raggiunto il tetto di 2; P. D. in ora buca, eccedente
+    [6, "3A", "L. B."],   // si ferma un'ora in più per recuperare: ne ha 2, F. P. solo 1
+  ]);
+  assert.equal(r.ore[3].scelto.tipo, "eccedente");
+  assert.equal(r.ore[4].scelto.tipo, "recupero");
+  assert.match(r.ore[1].scelto.motivo, /a disposizione/);
+  assert.match(r.ore[1].scelto.motivo, /insegna in 1A/);
+  assert.match(r.avvisi.join(), /Un'ora resta senza/);
+});
+
+test("le alternative seguono l'ordine dei criteri", () => {
+  const r = proponi(datiEsempio(), giornata(["d1"]));
+  const sesta = r.ore.find((o) => o.ora === 6);
+  // L. B. ed E. M. hanno 2 ore da recuperare, ma L. B. insegna in 3A; F. P. ne ha 1.
+  assert.deepEqual(sesta.candidati.map((c) => c.nome), ["L. B.", "E. M.", "F. P."]);
+});
+
+test("chi è libero ma senza ore da recuperare non viene proposto", () => {
+  // Alla 2ª G. V. è in ora buca ma non ha residui né ore eccedenti.
+  const r = proponi(datiEsempio(), giornata(["d1"]));
+  const seconda = r.ore.find((o) => o.ora === 2);
+  assert.ok(!seconda.candidati.some((c) => c.nome === "G. V."));
+});
+
+test("assenza solo per alcune ore", () => {
+  const r = proponi(datiEsempio(), giornata([{ docente: "d1", ore: [5, 6] }]));
+  assert.deepEqual(r.ore.map((o) => o.ora), [5, 6]);
+});
+
+test("il sostegno si propone solo con ore da recuperare e se libero", () => {
+  const dati = datiEsempio();
+  // F. P. assente: scoperta la 2ª in 1B. E. M. alla 2ª è in 2B: non proponibile.
+  let r = proponi(dati, giornata(["d5", "d6"]));
+  let seconda = r.ore.find((o) => o.ora === 2);
+  assert.ok(!seconda.candidati.some((c) => c.nome === "E. M."));
+  assert.equal(seconda.scelto.nome, "P. D.");
+
+  // Con l'alunno seguito assente E. M. è libero e ha 2 ore da recuperare:
+  // passa davanti a chi farebbe ore eccedenti.
+  r = proponi(dati, giornata(["d5", "d6"], { sostegnoLiberi: ["d7"] }));
+  seconda = r.ore.find((o) => o.ora === 2);
+  assert.equal(seconda.scelto.nome, "E. M.");
+  assert.equal(seconda.scelto.tipo, "recupero");
+
+  // Senza ore da recuperare non si propone, anche se libero.
+  dati.docenti.find((d) => d.id === "d7").residui = 0;
+  r = proponi(dati, giornata(["d5", "d6"], { sostegnoLiberi: ["d7"] }));
+  seconda = r.ore.find((o) => o.ora === 2);
+  assert.ok(!seconda.candidati.some((c) => c.nome === "E. M."));
+});
+
+test("le ore di sostegno di un docente assente non si coprono", () => {
+  const r = proponi(datiEsempio(), giornata(["d7"]));
+  assert.equal(r.ore.length, 0);
+});
+
+test("classe fuori sede: niente da coprire e i suoi docenti si liberano", () => {
+  const r = proponi(datiEsempio(), giornata(["d1"], { classiAssenti: ["3a"] }));
+  assert.deepEqual(r.ore.map((o) => o.ora), [1, 2, 3]);
+  // L. B. alla 2ª avrebbe la 3A: ora è libero e conta come a disposizione.
+  const seconda = r.ore.find((o) => o.ora === 2);
+  const lb = seconda.candidati.find((c) => c.nome === "L. B.");
+  assert.equal(lb.tipo, "disposizione");
+  assert.match(lb.motivo, /fuori sede/);
+});
+
+test("una scelta fatta a mano viene rispettata e il resto si adegua", () => {
+  const g = giornata(["d1"], { scelte: { "3|2A|d1": "d2" } });
+  const r = proponi(datiEsempio(), g);
+  assert.equal(r.ore.find((o) => o.ora === 3).scelto.nome, "L. B.");
+  // L. B. scende a 1 ora da recuperare: alla 6ª passa davanti E. M., che ne ha 2.
+  const sesta = r.ore.find((o) => o.ora === 6);
+  assert.equal(sesta.scelto.nome, "E. M.");
+  const lb = sesta.candidati.find((c) => c.nome === "L. B.");
+  assert.match(lb.motivo, /1 ora da recuperare/);
+});
+
+test("un'ora si può lasciare scoperta di proposito", () => {
+  const g = giornata(["d1"], { scelte: { "2|1A|d1": "" } });
+  const r = proponi(datiEsempio(), g);
+  assert.equal(r.ore.find((o) => o.ora === 2).scelto, null);
+  // S. T. resta libero per la 5ª.
+  assert.equal(r.ore.find((o) => o.ora === 5).scelto.nome, "S. T.");
+});
+
+test("una scelta non più valida torna automatica con un avviso", () => {
+  const g = giornata(["d1"], { scelte: { "2|1A|d1": "d1" } });
+  const r = proponi(datiEsempio(), g);
+  assert.equal(r.ore.find((o) => o.ora === 2).scelto.nome, "S. T.");
+  assert.match(r.avvisi.join(), /non è più disponibile/);
+});
+
+test("l'ordine dei criteri è configurabile", () => {
+  const dati = datiEsempio();
+  dati.impostazioni.criteri = ["residui", "disposizione", "classe", "disciplina", "equita"];
+  const r = proponi(dati, giornata(["d1"]));
+  // Alla 3ª L. B. (2 ore da recuperare, ora buca) passa davanti a S. T.
+  assert.equal(r.ore.find((o) => o.ora === 3).scelto.nome, "L. B.");
+});
+
+test("senza tetto giornaliero lo stesso docente può coprire più ore", () => {
+  const dati = datiEsempio();
+  dati.impostazioni.tettoGiornaliero = 0;
+  const r = proponi(dati, giornata(["d1"]));
+  assert.equal(r.ore.find((o) => o.ora === 5).scelto.nome, "S. T.");
+});
+
+test("conferma: storico, residui scalati e ore già confermate", () => {
+  const dati = datiEsempio();
+  const g = giornata(["d1"]);
+  const { dati: nuovi, registrate } = conferma(dati, g, proponi(dati, g));
+  assert.equal(registrate, 4);
+  assert.equal(nuovi.storico.length, 4);
+  assert.equal(nuovi.docenti.find((d) => d.id === "d2").residui, 1);
+  assert.equal(dati.docenti.find((d) => d.id === "d2").residui, 2, "i dati originali non cambiano");
+
+  // Riproponendo, le ore confermate restano tali e non si contano due volte.
+  const r = proponi(nuovi, g);
+  assert.equal(r.ore.filter((o) => o.confermata).length, 4);
+  assert.equal(conferma(nuovi, g, r).registrate, 0);
+
+  // Un'assenza in più nella stessa mattina: S. T. ha già fatto 2 sostituzioni.
+  const g2 = giornata(["d1", "d4"]);
+  const r2 = proponi(nuovi, g2);
+  const seconda = r2.ore.find((o) => o.ora === 2 && o.classe === "2B");
+  assert.ok(!seconda.candidati.some((c) => c.nome === "S. T."));
+});
+
+test("equità: a parità vince chi ha fatto meno sostituzioni nel mese", () => {
+  const dati = datiEsempio();
+  dati.docenti.find((d) => d.id === "d2").residui = 1; // pari con F. P.
+  dati.docenti.find((d) => d.id === "d7").residui = 0; // E. M. fuori gioco
+  dati.docenti.find((d) => d.id === "d1").orario.ven[5] = "2B"; // classe che nessuno dei due ha
+  dati.storico.push({
+    data: "2026-12-01", ora: 1, classe: "1A", assente: "d3", nomeAssente: "G. V.",
+    sostituto: "d2", nomeSostituto: "L. B.", tipo: "disposizione",
+  });
+  const r = proponi(dati, giornata([{ docente: "d1", ore: [6] }]));
+  assert.equal(r.ore[0].scelto.nome, "F. P.");
+});
+
+test("annullare una giornata restituisce le ore di recupero", () => {
+  const dati = datiEsempio();
+  const g = giornata(["d1"]);
+  const { dati: confermati } = conferma(dati, g, proponi(dati, g));
+  const { dati: annullati, tolte } = annullaGiornata(confermati, VENERDI);
+  assert.equal(tolte, 4);
+  assert.equal(annullati.storico.length, 0);
+  assert.equal(annullati.docenti.find((d) => d.id === "d2").residui, 2);
+});
+
+test("riepilogo del mese per docente", () => {
+  const dati = datiEsempio();
+  const g = giornata(["d1"]);
+  const { dati: nuovi } = conferma(dati, g, proponi(dati, g));
+  const righe = riepilogoMese(nuovi, "2026-12");
+  assert.deepEqual(righe[0], {
+    id: "d6", nome: "S. T.", disposizione: 2, recupero: 0, eccedente: 0, totale: 2,
+  });
+  assert.deepEqual(riepilogoMese(nuovi, "2026-11"), []);
+});
+
+test("giorno senza lezione", () => {
+  const r = proponi(datiEsempio(), { ...giornata(["d1"]), data: SABATO });
+  assert.equal(r.ore.length, 0);
+  assert.match(r.avvisi[0], /non c'è lezione/);
+});
+
+test("normalizzazione di un backup", () => {
+  assert.throws(() => normalizzaDati({ foo: 1 }), /non contiene/);
+  const dati = normalizzaDati({
+    impostazioni: { oreGiorno: "5", criteri: ["residui", "inventato", "residui"] },
+    docenti: [{ nome: " A. B. ", residui: "3", orario: { lun: [" 2b ", "d"] } }],
+  });
+  assert.deepEqual(dati.impostazioni.criteri, ["residui"]);
+  assert.equal(dati.docenti[0].nome, "A. B.");
+  assert.equal(dati.docenti[0].residui, 3);
+  assert.deepEqual(dati.docenti[0].orario.lun, ["2B", "D", "", "", ""]);
+});
+
+test("nuovo docente con identificativo libero", () => {
+  const dati = datiEsempio();
+  const d = nuovoDocente(dati, "  Z. Z. ");
+  assert.equal(d.id, "d9");
+  assert.equal(d.nome, "Z. Z.");
+  assert.equal(d.orario.lun.length, 6);
+});
