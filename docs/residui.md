@@ -1,0 +1,68 @@
+# Residui
+
+Pagina web per il singolo docente. Se nella tua scuola le ore di lezione durano
+55 minuti invece di 60, per ogni ora di servizio restano 5 minuti da restituire.
+Inserendo il tuo orario la pagina calcola quanti minuti si accumulano in una
+settimana e nell'anno, e quanti ne restano dopo i recuperi già fatti.
+
+Il conto è un aiuto: fanno fede le delibere della tua scuola (quante settimane si
+contano, quali attività valgono come recupero).
+
+## Dove sono i dati
+
+Orario e recuperi restano **nel browser del computer o del telefono** su cui si usa
+la pagina: non vengono inviati a nessun server. Per ritrovarli altrove,
+*Impostazioni e backup → Esporta backup* e poi *Importa backup* sull'altro dispositivo.
+
+## Come si usa
+
+1. **Il mio orario**: in ogni ora in cui sei in servizio scrivi la classe, oppure `D`
+   se sei a disposizione. Conta ogni casella piena. Nella colonna *min* c'è quanto
+   dura ciascuna ora (di partenza 55): se nella tua scuola la 1ª dura 60 e l'ultima
+   50, cambiale lì. L'ultima colonna mostra il residuo di ogni ora. Con *+ un'ora*
+   si aggiungono le ore del pomeriggio.
+2. **Impostazioni e backup → Anno scolastico**: i dati dell'anno, che cambiano ogni
+   anno e si prendono dal calendario scolastico della regione e dalle delibere del
+   Consiglio d'istituto. Ci sono tre modi di contare:
+   - *Giorni di scuola dell'anno* (di partenza): i giorni di lezione previsti, poi i
+     giorni di sospensione voce per voce (santo patrono, ponti, elezioni…: le voci si
+     rinominano, si tolgono, se ne aggiungono). La pagina fa
+     *previsti − sospensioni = giorni effettivi* e li divide per i giorni di lezione
+     della settimana: 169 giorni con la settimana corta sono 33,8 settimane.
+   - *Un numero di settimane*, se la scuola ha deliberato un numero fisso (es. 33).
+   - *Calendario giorno per giorno*: primo e ultimo giorno di lezione, più le vacanze
+     una per riga (`23/12 - 6/1 vacanze di Natale`, `7/12 santo patrono`). Le feste
+     nazionali, Pasquetta compresa, si tolgono da sole, e si contano i lunedì,
+     martedì, … veri.
+
+   A settembre, *Inizia un nuovo anno scolastico*: l'orario resta, recuperi e giorni
+   dell'anno si azzerano (prima conviene esportare un backup).
+3. **Il conto**: ogni passaggio, dai giorni effettivi alle settimane, fino alla
+   tabella con il residuo di ogni giorno, quante volte si ripete e il totale.
+4. **Recuperi fatti**: ogni volta che recuperi (una supplenza, un'uscita
+   didattica…) registri data e minuti (`55`, `1h`, `1:30`). Il saldo in alto scende,
+   e il registro mostra quanto restava dopo ogni recupero. Non scrivere nomi di
+   alunni nella descrizione.
+5. **Stampa il prospetto**: un foglio con orario, calcolo, recuperi e spazio per la
+   firma, da consegnare in segreteria se la scuola lo chiede. Il nome che compare si
+   imposta in *Impostazioni e backup*.
+
+In alto ci sono sempre quattro numeri: residuo a settimana, nell'anno, già
+recuperato, da recuperare (anche espresso in ore da 55 minuti, cioè quante
+supplenze servono).
+
+## Pubblicare la pagina
+
+Come per le sostituzioni (vedi [sostituzioni.md](sostituzioni.md#pubblicare-la-pagina)):
+l'indirizzo sarà `https://<utente>.github.io/<repository>/residui/`. In locale:
+
+```bash
+python -m http.server --directory web 8000
+```
+
+e poi `http://localhost:8000/residui/`.
+
+## In arrivo
+
+- Orari diversi per giorno (per esempio un sabato con ore più corte).
+- Passaggio del saldo alla pagina delle sostituzioni, per chi le organizza.
