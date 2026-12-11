@@ -30,10 +30,13 @@ export function datiEsempio() {
       if (!impostazioni.giorni.includes(g)) orario[g] = Array(impostazioni.oreGiorno).fill("");
       else orario[g] = g === "lun" || g === "gio" ? [...conRientro] : [...ore];
     }
+    // All'intervallo sorveglia la classe che ha appena avuto.
+    const intervalli = {};
+    for (const g of GIORNI) intervalli[g] = impostazioni.intervalli.map((o) => orario[g][o - 1] === "D" ? "" : orario[g][o - 1]);
     return {
       id: "d" + (i + 1), nome: d.nome, disciplina: d.disciplina,
       sostegno: Boolean(d.sostegno), eccedenti: Boolean(d.eccedenti),
-      residui: d.residui, orario,
+      residui: d.residui, orario, intervalli,
     };
   });
   // Le ore da recuperare dell'esempio vengono da permessi brevi registrati.

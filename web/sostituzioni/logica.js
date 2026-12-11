@@ -76,6 +76,10 @@ export function impostazioniPredefinite() {
     // tempo prolungato. Nei giorni senza rientro quelle ore restano vuote.
     oreGiorno: 9,
     oraMensa: 7, // 0 = nessuna ora di mensa
+    // Dopo quali ore c'è l'intervallo. Per ogni intervallo il docente ha una
+    // casella in più (es. la classe o il luogo che sorveglia); le proposte di
+    // sostituzione per ora non la usano.
+    intervalli: [2, 4],
     // Massimo di sostituzioni per docente nella stessa giornata (0 = nessun limite).
     tettoGiornaliero: 2,
     // Chi può essere proposto: basta uno dei titoli attivi.
@@ -102,6 +106,15 @@ export function impostazioniPredefinite() {
 
 // Come si chiama un'ora: "3ª ora", oppure "mensa" per l'ora della mensa.
 // Con breve: "3ª" e "mensa".
+// Normalizza l'elenco delle ore dopo cui c'è l'intervallo: numeri interi tra 1
+// e l'ultima ora meno una, senza doppioni, in ordine. Accetta anche "2, 4".
+export function normalizzaIntervalli(valore, oreGiorno) {
+  const lista = Array.isArray(valore) ? valore : String(valore ?? "").split(/[^\d]+/);
+  return [...new Set(lista.map((v) => Math.trunc(Number(v))))]
+    .filter((n) => n >= 1 && n < oreGiorno)
+    .sort((a, b) => a - b);
+}
+
 export function nomeOra(ora, impostazioni, breve = false) {
   if (ora && ora === impostazioni?.oraMensa) return "mensa";
   return breve ? `${ora}ª` : `${ora}ª ora`;
@@ -175,10 +188,14 @@ export function nuovoDocente(dati, nome) {
   const numeri = dati.docenti.map((d) => Number(String(d.id).slice(1)) || 0);
   const id = "d" + (Math.max(0, ...numeri) + 1);
   const orario = {};
-  for (const g of GIORNI) orario[g] = Array(dati.impostazioni.oreGiorno).fill("");
+  const intervalli = {};
+  for (const g of GIORNI) {
+    orario[g] = Array(dati.impostazioni.oreGiorno).fill("");
+    intervalli[g] = Array(dati.impostazioni.intervalli.length).fill("");
+  }
   return {
     id, nome: nome.trim(), disciplina: "", sostegno: false, eccedenti: false,
-    residui: 0, orario,
+    residui: 0, orario, intervalli,
   };
 }
 
@@ -254,8 +271,18 @@ const GIORNO_INTESTAZIONE = new RegExp(
   "^(lu|ma|me|gi|ve|sa)(n|nedi|nedì|r|rtedi|rtedì|r?coledi|r?coledì|o|ovedi|ovedì|n|nerdi|nerdì|b|bato)?\\.?" +
   "\\s*[-_/]?\\s*(\\d{1,2})?\\s*(ª|°|a|ora)?\\s*\\(?\\s*(mensa|pranzo)?\\s*\\)?$", "i");
 
+// "Lun intervallo 1", "LUN - INT. 2", "Martedì ricreazione": il numero indica
+// quale intervallo della giornata (il primo se manca).
+const INTERVALLO_INTESTAZIONE = new RegExp(
+  "^(lu|ma|me|gi|ve|sa)(n|nedi|nedì|r|rtedi|rtedì|r?coledi|r?coledì|o|ovedi|ovedì|nerdi|nerdì|b|bato)?\\.?\\s*[-_/]?\\s*\\(?\\s*(intervallo|interv\\.?|int\\.?|ricreazione)\\s*(\\d)?\\s*\\)?$", "i");
+const INTERVALLO_SOLO = /^\(?\s*(intervallo|interv\.?|int\.?|ricreazione)\s*(\d)?\s*\)?$/i;
+const SIGLE_GIORNI = { lu: "lun", ma: "mar", me: "mer", gi: "gio", ve: "ven", sa: "sab" };
+
 function intestazione(v) {
-  const m = String(v).trim().match(GIORNO_INTESTAZIONE);
+  const t = String(v).trim();
+  const i = t.match(INTERVALLO_INTESTAZIONE);
+  if (i) return { giorno: SIGLE_GIORNI[i[1].toLowerCase()], ora: null, intervallo: Number(i[4] || 1) };
+  const m = t.match(GIORNO_INTESTAZIONE);
   if (!m) return null;
   const giorno = { lu: "lun", ma: "mar", me: "mer", gi: "gio", ve: "ven", sa: "sab" }[m[1].toLowerCase()];
   return { giorno, ora: m[3] ? Number(m[3]) : null, mensa: Boolean(m[5]) };
@@ -299,6 +326,7 @@ export function interpretaOrario(testo, impostazioni) {
   const colonna = (v) => {
     const c = intestazione(v);
     if (!c) return null;
+    if (c.intervallo) return { giorno: c.giorno, intervallo: c.intervallo };
     const ora = c.ora || (c.mensa ? mensa : null);
     return { giorno: c.giorno, ora };
   };
@@ -306,16 +334,22 @@ export function interpretaOrario(testo, impostazioni) {
   let inizio = 0;
 
   // Intestazione su una riga: giorno e ora nella stessa cella.
-  const una = righe[0].map((v) => { const c = colonna(v); return c && c.ora ? c : null; });
+  const una = righe[0].map((v) => { const c = colonna(v); return c && (c.ora || c.intervallo) ? c : null; });
   if (una.some(Boolean)) {
     colonne = una; inizio = 1;
   } else if (righe.length > 1 && righe[0].some((v) => intestazione(v))) {
     // Intestazione su due righe: il giorno vale fino al successivo.
-    let giorno = null;
+    let giorno = null, pause = 0;
     colonne = righe[0].map((v, i) => {
-      giorno = intestazione(v)?.giorno || (v ? null : giorno);
-      const ora = oreDi(righe[1][i] ?? "");
-      return giorno && ora ? { giorno, ora } : null;
+      const nuovo = intestazione(v)?.giorno || (v ? null : giorno);
+      if (nuovo !== giorno) pause = 0;
+      giorno = nuovo;
+      if (!giorno) return null;
+      const sotto = String(righe[1][i] ?? "").trim();
+      const p = sotto.match(INTERVALLO_SOLO);
+      if (p) { pause = Number(p[2]) || pause + 1; return { giorno, intervallo: pause }; }
+      const ora = oreDi(sotto);
+      return ora ? { giorno, ora } : null;
     });
     inizio = 2;
   }
@@ -331,12 +365,16 @@ export function interpretaOrario(testo, impostazioni) {
   }
   // Se il file ha più ore di quelle impostate (es. il pomeriggio), le ore al
   // giorno crescono fino all'ultima presente, al massimo 12.
-  const valide = (c) => c && c.ora <= 12 && impostazioni.giorni.includes(c.giorno);
+  const pause = impostazioni.intervalli?.length || 0;
+  const valide = (c) => c && impostazioni.giorni.includes(c.giorno) &&
+    (c.intervallo ? c.intervallo <= pause : c.ora <= 12);
   const fuori = colonne.filter((c) => c && !valide(c));
   if (fuori.length) {
-    avvisi.push(`${fuori.length} colonne cadono fuori dai giorni di lezione impostati e sono state ignorate.`);
+    avvisi.push(`${fuori.length} colonne cadono fuori dai giorni di lezione o dagli intervalli ` +
+      "impostati e sono state ignorate.");
   }
-  const oreGiorno = Math.max(impostazioni.oreGiorno, ...colonne.filter(valide).map((c) => c.ora));
+  const oreGiorno = Math.max(impostazioni.oreGiorno,
+    ...colonne.filter((c) => valide(c) && c.ora).map((c) => c.ora));
   if (oreGiorno > impostazioni.oreGiorno) {
     avvisi.push(`Il file arriva alla ${oreGiorno}ª ora: le ore al giorno passano da ` +
       `${impostazioni.oreGiorno} a ${oreGiorno}.`);
@@ -346,14 +384,18 @@ export function interpretaOrario(testo, impostazioni) {
   for (const r of righe.slice(inizio)) {
     const nome = r[0];
     if (!nome) continue;
-    const orario = {};
-    for (const g of GIORNI) orario[g] = Array(oreGiorno).fill("");
+    const orario = {}, intervalli = {};
+    for (const g of GIORNI) {
+      orario[g] = Array(oreGiorno).fill("");
+      intervalli[g] = Array(pause).fill("");
+    }
     r.forEach((v, i) => {
       const c = colonne[i];
       if (!valide(c)) return;
-      orario[c.giorno][c.ora - 1] = cellaImportata(v);
+      if (c.intervallo) intervalli[c.giorno][c.intervallo - 1] = cellaImportata(v);
+      else orario[c.giorno][c.ora - 1] = cellaImportata(v);
     });
-    docenti.push({ nome, orario });
+    docenti.push({ nome, orario, intervalli });
   }
   return { docenti, avvisi, oreGiorno };
 }
@@ -378,6 +420,7 @@ export function applicaOrario(dati, importati, oreGiorno = dati.impostazioni.ore
       aggiunti.push(d.nome);
     }
     d.orario = structuredClone(imp.orario);
+    if (imp.intervalli) d.intervalli = structuredClone(imp.intervalli);
   }
   nuovi = normalizzaDati(nuovi); // stesse ore per tutti i docenti
   return { dati: nuovi, aggiornati, aggiunti };
@@ -406,12 +449,20 @@ export function modelloOrario(dati) {
   for (const g of imp.giorni) {
     for (let o = 1; o <= imp.oreGiorno; o++) {
       intest.push(`${NOMI_COLONNA[g]} ${o}${o === imp.oraMensa ? " (mensa)" : ""}`);
+      const k = imp.intervalli.indexOf(o);
+      if (k >= 0) intest.push(`${NOMI_COLONNA[g]} intervallo ${k + 1}`);
     }
   }
   const righe = [intest];
   for (const d of [...dati.docenti].sort((a, b) => confrontaTesto(a.nome, b.nome))) {
     const r = [d.nome];
-    for (const g of imp.giorni) for (let o = 1; o <= imp.oreGiorno; o++) r.push(d.orario[g]?.[o - 1] || "");
+    for (const g of imp.giorni) {
+      for (let o = 1; o <= imp.oreGiorno; o++) {
+        r.push(d.orario[g]?.[o - 1] || "");
+        const k = imp.intervalli.indexOf(o);
+        if (k >= 0) r.push(d.intervalli?.[g]?.[k] || "");
+      }
+    }
     righe.push(r);
   }
   return righe;
@@ -457,6 +508,7 @@ export function normalizzaDati(grezzi) {
   imp.tettoGiornaliero = Math.max(0, Number(imp.tettoGiornaliero) || 0);
   imp.oraMensa = Math.trunc(Number(imp.oraMensa) || 0);
   if (imp.oraMensa < 0 || imp.oraMensa > imp.oreGiorno) imp.oraMensa = 0;
+  imp.intervalli = normalizzaIntervalli(imp.intervalli, imp.oreGiorno);
   const vecchie = grezzi.impostazioni || {};
   imp.ammessi = { ...base.impostazioni.ammessi, ...(vecchie.ammessi || {}) };
   imp.presenza = { ...base.impostazioni.presenza, ...(vecchie.presenza || {}) };
@@ -474,10 +526,12 @@ export function normalizzaDati(grezzi) {
   imp.criteri = (imp.criteri || []).filter((c, i, a) => c in CRITERI && a.indexOf(c) === i);
 
   const docenti = grezzi.docenti.map((d, i) => {
-    const orario = {};
+    const orario = {}, intervalli = {};
     for (const g of GIORNI) {
       const ore = Array.isArray(d.orario?.[g]) ? d.orario[g] : [];
       orario[g] = Array.from({ length: imp.oreGiorno }, (_, k) => normalizzaCella(ore[k]));
+      const pause = Array.isArray(d.intervalli?.[g]) ? d.intervalli[g] : [];
+      intervalli[g] = Array.from({ length: imp.intervalli.length }, (_, k) => normalizzaCella(pause[k]));
     }
     return {
       id: String(d.id || "d" + (i + 1)),
@@ -486,7 +540,7 @@ export function normalizzaDati(grezzi) {
       sostegno: Boolean(d.sostegno),
       eccedenti: Boolean(d.eccedenti),
       residui: Math.max(0, Math.round(Number(d.residui) || 0)),
-      orario,
+      orario, intervalli,
     };
   });
 

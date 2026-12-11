@@ -297,3 +297,7 @@ input.cella { width: 4.4rem; text-align: center; text-transform: uppercase; font
 .nascosto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 td.elimina { width: 1%; text-align: right; }
 button.icona.pericolo { color: var(--errore); border-color: var(--errore); box-shadow: 2px 2px 0 var(--errore); }
+
+/* Righe dell'intervallo nella griglia dell'orario */
+.griglia tr.intervallo th { font-family: var(--f-mano); font-weight: 400; font-size: 1rem; color: var(--tenue); }
+.griglia tr.intervallo input.cella { background: color-mix(in srgb, var(--arancio) 35%, var(--biglietto)); border-style: dashed; padding: 2px 4px; }

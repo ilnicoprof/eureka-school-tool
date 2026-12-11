@@ -6,7 +6,7 @@ import {
   datiVuoti, giornataVuota, normalizzaDati, normalizzaCella, normalizzaClasse,
   nuovoDocente, giornoDaData, oggi, proponi, conferma, annullaGiornata, riepilogoMese,
   annullaSostituzione, registraMovimento, eliminaMovimento, registroDocente, riepilogoDocenti,
-  nomeOra, interpretaElenco, aggiungiDocenti, interpretaOrario, interpretaResidui,
+  nomeOra, normalizzaIntervalli, interpretaElenco, aggiungiDocenti, interpretaOrario, interpretaResidui,
   applicaOrario, applicaResidui, modelloOrario, modelloResidui,
 } from "./logica.js";
 import { datiEsempio } from "./esempio.js";
@@ -453,7 +453,8 @@ const MODI_IMPORT = {
     titolo: "Orario",
     spiega: `Una riga per docente e una colonna per ogni ora: <b>Docente · Lun 1 · Lun 2 · … ·
       Ven 9</b>, mensa e pomeriggio compresi. In ogni casella la classe (anche quella con cui va
-      in mensa), <b>D</b> se è a disposizione, vuota se è libero.
+      in mensa), <b>D</b> se è a disposizione, vuota se è libero. Le colonne <b>intervallo</b>
+      (dopo la 2ª e la 4ª) sono facoltative: la classe o il luogo che il docente sorveglia.
       Va bene anche l'intestazione su due righe (giorni sopra, ore sotto) di molti programmi
       per l'orario. Seleziona tutta la tabella in Excel, copia e incolla qui. Chi c'è già
       viene aggiornato, gli altri vengono aggiunti. Il modello contiene già i docenti inseriti.`,
@@ -557,6 +558,13 @@ function disegnaDocente() {
     griglia += `<tr><th>${nomeOra(ora, imp, true)}</th>${giorni.map((g) => `<td><input type="text" class="cella"
       data-cambia="cella" data-giorno="${g}" data-ora="${ora}" maxlength="12"
       aria-label="${NOMI_GIORNI[g]}, ${nomeOra(ora, imp)}" value="${esc(d.orario[g]?.[ora - 1] ?? "")}"></td>`).join("")}</tr>`;
+    const k = imp.intervalli.indexOf(ora);
+    if (k >= 0) {
+      griglia += `<tr class="intervallo"><th>intervallo</th>${giorni.map((g) => `<td><input type="text" class="cella"
+        data-cambia="cella" data-giorno="${g}" data-intervallo="${k}" maxlength="12"
+        aria-label="${NOMI_GIORNI[g]}, intervallo dopo la ${ora}ª ora"
+        value="${esc(d.intervalli?.[g]?.[k] ?? "")}"></td>`).join("")}</tr>`;
+    }
   }
   el.innerHTML = `
     <div class="pannello">
@@ -657,6 +665,11 @@ function disegnaImpostazioni() {
       <p class="nota">Contando anche la mensa e il pomeriggio del tempo prolungato (es. 9 ore, mensa
         alla 7ª). Nei giorni senza rientro le ore in più restano vuote e non danno fastidio.
         Ora della mensa 0 = nessuna.</p>
+      <label class="campo">Intervallo dopo le ore <input type="text" data-cambia="intervalli"
+        value="${esc(imp.intervalli.join(", "))}" placeholder="es. 2, 4"></label>
+      <p class="nota">Nell'orario di ogni docente compare una riga <i>intervallo</i>, dove puoi
+        scrivere la classe o il luogo che sorveglia. Per ora serve solo da promemoria: le proposte
+        di sostituzione non la usano.</p>
     </div>
 
     <div class="pannello">
@@ -943,7 +956,8 @@ const modifiche = {
     const d = docente(docenteAperto);
     const v = normalizzaCella(el.value);
     el.value = v;
-    d.orario[el.dataset.giorno][Number(el.dataset.ora) - 1] = v;
+    if (el.dataset.intervallo !== undefined) d.intervalli[el.dataset.giorno][Number(el.dataset.intervallo)] = v;
+    else d.orario[el.dataset.giorno][Number(el.dataset.ora) - 1] = v;
     salva();
   },
 
@@ -965,6 +979,11 @@ const modifiche = {
     if (el.type === "checkbox") imp[campo] = el.checked;
     else imp[campo] = Number(el.value) || 0;
     dati = normalizzaDati(dati); // adegua le griglie se cambia il numero di ore
+    salva(); disegna();
+  },
+  intervalli(el) {
+    dati.impostazioni.intervalli = normalizzaIntervalli(el.value, dati.impostazioni.oreGiorno);
+    dati = normalizzaDati(dati);
     salva(); disegna();
   },
   "imp-gruppo"(el) {

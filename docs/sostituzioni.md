@@ -28,6 +28,9 @@ questo serve il backup.
    mensa. Di partenza sono 9 ore con la mensa alla 7ª: le sei del mattino, la mensa
    e le due del pomeriggio del tempo prolungato. Nei giorni senza rientro le ore in
    più restano vuote. Con 0 come ora della mensa non c'è mensa.
+   *Intervallo dopo le ore* (di partenza `2, 4`) aggiunge all'orario di ogni docente
+   una riga *intervallo* dove scrivere la classe o il luogo che sorveglia. Per ora è
+   solo un promemoria: le proposte di sostituzione non la usano.
 2. Scheda **Docenti e orario**, riquadro *Importa da Excel o da file*. Ci sono tre
    modi, da scegliere con i bottoni in alto; in tutti si copia la tabella da Excel
    (o da un foglio Google) e la si incolla, oppure si carica un file CSV o di testo.
@@ -39,7 +42,8 @@ questo serve il backup.
    - **Orario**: una riga per docente e una colonna per ogni ora, con intestazione
      **Docente · Lun 1 · … · Lun 7 (mensa) · Lun 8 · Lun 9 · Mar 1 · … · Ven 9**.
      Nella colonna della mensa va la classe con cui il docente va in mensa (va bene
-     anche `Mensa 2A`). Se il file arriva a un'ora oltre quelle impostate, le ore al
+     anche `Mensa 2A`). Dopo `Lun 2` e dopo `Lun 4` ci sono le colonne `Lun intervallo 1`
+     e `Lun intervallo 2`, facoltative, per la sorveglianza. Se il file arriva a un'ora oltre quelle impostate, le ore al
      giorno vengono aumentate da sole. Va bene anche l'intestazione su due
      righe (giorni sopra, ore sotto) che producono molti programmi per l'orario.
      Nelle caselle la classe; `D`, `Disp` o `Pot` per le ore a disposizione; vuota
