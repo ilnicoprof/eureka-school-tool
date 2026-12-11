@@ -79,3 +79,10 @@ table.voci { width: auto; max-width: 100%; }
 .scuola tfoot th, .scuola tfoot td { border-bottom: 0; font-weight: 800; }
 .scuola tfoot th { font-family: var(--f-titoli); color: var(--inchiostro); }
 #testo-scuola { margin-top: .3rem; }
+
+/* Righe degli intervalli: la sorveglianza, fuori dall'ora di lezione */
+.orario tr.intervallo th { font-family: var(--f-mano); font-weight: 400; font-size: 1rem; color: var(--tenue); white-space: nowrap; }
+.orario tr.intervallo input.cella { padding: 2px 4px; border-style: dashed; }
+.orario tr.intervallo input.cella:placeholder-shown { background: color-mix(in srgb, var(--arancio) 22%, var(--biglietto)); }
+.orario tr.intervallo input.cella:not(:placeholder-shown) { background: color-mix(in srgb, var(--arancio) 55%, var(--biglietto)); }
+.orario tr.intervallo input.durata { padding: 2px; }

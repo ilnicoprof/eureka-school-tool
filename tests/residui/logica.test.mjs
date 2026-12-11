@@ -10,7 +10,16 @@ import {
   modelloScuola, tabellaPerSostituzioni, usaComeMio, giorniEffettivi, nuovoAnno, annoScolasticoDi, normalizzaDati, cambiaOreGiorno, settimana, calcola,
   residuoOra, leggiMinuti, formattaMinuti, inUnita, durataTipica, pasqua, festeNazionali,
   leggiData, leggiSospensioni, giorniDiLezione, registraRecupero, eliminaRecupero, registroRecuperi,
+  intervalliVuoti, cambiaIntervalli, durataIntervallo,
 } from "../../web/residui/logica.js";
+
+// L'esempio senza le due sorveglianze all'intervallo: per i test che guardano
+// solo le ore di lezione (90 minuti a settimana).
+function esempioSoloOre() {
+  const dati = datiEsempio();
+  dati.intervalli = intervalliVuoti(dati.impostazioni.intervalli.length);
+  return dati;
+}
 
 test("ogni ora da 55 minuti lascia 5 minuti da recuperare", () => {
   const dati = datiVuoti();
@@ -20,11 +29,11 @@ test("ogni ora da 55 minuti lascia 5 minuti da recuperare", () => {
 });
 
 test("la settimana conta solo le caselle piene dei giorni di lezione", () => {
-  const dati = datiEsempio();
+  const dati = esempioSoloOre();
   const s = settimana(dati);
   assert.equal(s.ore, 18);
   assert.equal(s.minuti, 90);
-  assert.deepEqual(s.giorni.lun, { ore: 5, minuti: 25 });
+  assert.deepEqual(s.giorni.lun, { ore: 5, intervalli: 0, minuti: 25 });
   dati.orario.sab = ["1A", "1A", "", "", "", ""];
   assert.equal(settimana(dati).ore, 18, "il sabato non è tra i giorni di lezione");
   dati.orario.lun[0] = "   ";
@@ -39,7 +48,7 @@ test("durate diverse: le ore lunghe compensano quelle corte", () => {
 });
 
 test("giorni di scuola: previsti meno sospensioni, in settimane equivalenti", () => {
-  const dati = datiEsempio();
+  const dati = esempioSoloOre();
   const g = giorniEffettivi(dati.impostazioni);
   assert.deepEqual(g, { previsti: 172, tolti: 3, effettivi: 169, settimane: 169 / 5, valido: true });
   const c = calcola(dati);
@@ -59,7 +68,7 @@ test("giorni di scuola mancanti: il conto non è valido", () => {
 });
 
 test("nuovo anno: orario tenuto, recuperi e giorni azzerati", () => {
-  const dati = datiEsempio();
+  const dati = esempioSoloOre();
   dati.impostazioni.anno = "2026/27";
   registraRecupero(dati, { data: "2026-10-20", minuti: 55 });
   nuovoAnno(dati);
@@ -74,7 +83,7 @@ test("nuovo anno: orario tenuto, recuperi e giorni azzerati", () => {
 });
 
 test("anno a settimane: minuti di una settimana per il numero di settimane", () => {
-  const dati = datiEsempio();
+  const dati = esempioSoloOre();
   dati.impostazioni.periodo = "settimane";
   const c = calcola(dati);
   assert.equal(c.totale, 90 * 33);
@@ -127,7 +136,7 @@ test("calendario: si contano i giorni veri, tolte feste e vacanze", () => {
 });
 
 test("calendario: il totale usa quante volte cade ogni giorno", () => {
-  const dati = datiEsempio();
+  const dati = esempioSoloOre();
   Object.assign(dati.impostazioni, { periodo: "calendario", inizio: "2026-12-01", fine: "2026-12-31",
     sospensioni: "23/12 - 6/1" });
   const c = calcola(dati);
@@ -137,7 +146,7 @@ test("calendario: il totale usa quante volte cade ogni giorno", () => {
 });
 
 test("calendario senza date: il conto non è valido", () => {
-  const dati = datiEsempio();
+  const dati = esempioSoloOre();
   dati.impostazioni.periodo = "calendario";
   assert.equal(calcola(dati).valido, false);
   dati.impostazioni.inizio = "2027-06-08";
@@ -163,7 +172,7 @@ test("in ore della durata tipica", () => {
 });
 
 test("recuperi: saldo e registro con quanto resta", () => {
-  const dati = datiEsempio();
+  const dati = esempioSoloOre();
   dati.impostazioni.periodo = "settimane";
   registraRecupero(dati, { data: "2026-11-05", minuti: 90, causale: "uscita didattica" });
   const n = registraRecupero(dati, { data: "2026-10-20", minuti: 55, causale: "supplenza" });
@@ -179,7 +188,7 @@ test("recuperi: saldo e registro con quanto resta", () => {
 });
 
 test("cambiare le ore al giorno tiene orario e durate", () => {
-  const dati = datiEsempio();
+  const dati = esempioSoloOre();
   dati.impostazioni.durate[8] = 50;
   cambiaOreGiorno(dati, 10);
   assert.deepEqual(dati.impostazioni.durate, [55, 55, 55, 55, 55, 55, 55, 55, 50, 50], "la nuova ora copia l'ultima");
@@ -191,7 +200,7 @@ test("cambiare le ore al giorno tiene orario e durate", () => {
 });
 
 test("normalizzazione di un backup", () => {
-  const dati = datiEsempio();
+  const dati = esempioSoloOre();
   registraRecupero(dati, { data: "2026-10-20", minuti: 55, causale: "supplenza" });
   assert.deepEqual(normalizzaDati(JSON.parse(JSON.stringify(dati))), dati);
   const strani = normalizzaDati({
@@ -215,13 +224,13 @@ test("mensa e pomeriggio: 9 ore di partenza, la 7ª è la mensa", () => {
   assert.equal(nomeOra(dati.impostazioni, 8), "8ª");
   // Rientro del martedì: mensa e due ore del pomeriggio contano come le altre.
   dati.orario.mar = ["1A", "", "", "", "", "", "1A", "1A", "2B"];
-  assert.deepEqual(settimana(dati).giorni.mar, { ore: 4, minuti: 20 });
+  assert.deepEqual(settimana(dati).giorni.mar, { ore: 4, intervalli: 0, minuti: 20 });
   dati.impostazioni.durate[6] = 60;
   assert.equal(settimana(dati).giorni.mar.minuti, 15, "una mensa da 60 minuti non lascia residuo");
 });
 
 test("i dati della prima versione (6 ore) si allungano fino alla 9ª", () => {
-  const vecchi = datiEsempio();
+  const vecchi = esempioSoloOre();
   vecchi.impostazioni.oreGiorno = 6;
   vecchi.impostazioni.durate = Array(6).fill(55);
   delete vecchi.impostazioni.oraMensa;
@@ -242,7 +251,7 @@ const ORARIO_SCUOLA = [
 ].join("\n");
 
 test("tutta la scuola: si legge il modello delle sostituzioni", () => {
-  const dati = datiEsempio();
+  const dati = esempioSoloOre();
   const letti = leggiOrarioScuola(ORARIO_SCUOLA, dati.impostazioni);
   assert.deepEqual(letti.avvisi, [], "l'intervallo si legge senza avvisi");
   assert.deepEqual(letti.docenti.map((d) => d.nome), ["B. C.", "A. R."]);
@@ -251,45 +260,91 @@ test("tutta la scuola: si legge il modello delle sostituzioni", () => {
 });
 
 test("tutta la scuola: residui di ogni docente con le impostazioni della pagina", () => {
-  const dati = datiEsempio();
+  const dati = esempioSoloOre();
   dati.impostazioni.periodo = "settimane";
   applicaScuola(dati, leggiOrarioScuola(ORARIO_SCUOLA, dati.impostazioni), "2026-12-11");
   assert.equal(dati.scuola.data, "2026-12-11");
   const r = residuiScuola(dati);
-  assert.deepEqual(r.righe.map((x) => [x.nome, x.ore, x.settimana, x.totale]), [
-    ["A. R.", 2, 10, 330], // in ordine alfabetico
-    ["B. C.", 5, 25, 825], // mensa e 8ª contano, la D pure
+  assert.deepEqual(r.righe.map((x) => [x.nome, x.ore, x.intervalli, x.settimana, x.totale]), [
+    ["A. R.", 2, 0, 10, 330], // in ordine alfabetico
+    // mensa e 8ª contano, la D pure; il 1° intervallo sorvegliato toglie 10 minuti
+    ["B. C.", 5, 1, 15, 495],
   ]);
-  assert.equal(r.totale, 1155);
+  assert.equal(r.totale, 825);
   assert.ok(r.valido);
   dati.impostazioni.durate[6] = 60; // mensa da 60 minuti
-  assert.equal(residuiScuola(dati).righe[1].settimana, 20);
+  assert.equal(residuiScuola(dati).righe[1].settimana, 10);
 });
 
 test("tutta la scuola: modello, tabella per le sostituzioni, usa come mio", () => {
-  const dati = datiEsempio();
+  const dati = esempioSoloOre();
   dati.impostazioni.periodo = "settimane";
   applicaScuola(dati, leggiOrarioScuola(ORARIO_SCUOLA, dati.impostazioni));
   const modello = modelloScuola(dati);
-  assert.deepEqual(modello[0].slice(0, 9), ["Docente", "Lun 1", "Lun 2", "Lun 3", "Lun 4", "Lun 5", "Lun 6", "Lun 7 (mensa)", "Lun 8"]);
-  assert.equal(modello[0].length, 1 + 5 * 9);
-  assert.deepEqual(modello[2].slice(0, 3), ["B. C.", "1A", "2B"]);
+  assert.deepEqual(modello[0].slice(0, 12), ["Docente", "Lun 1", "Lun 2", "Lun intervallo 1", "Lun 3", "Lun 4",
+    "Lun intervallo 2", "Lun 5", "Lun 6", "Lun 7 (mensa)", "Lun 8", "Lun 9"]);
+  assert.equal(modello[0].length, 1 + 5 * (9 + 2));
+  assert.deepEqual(modello[2].slice(0, 4), ["B. C.", "1A", "2B", "CORTILE"]);
   // Riletto, il modello dà lo stesso orario.
   const riletto = leggiOrarioScuola(modello.map((r) => r.join("\t")).join("\n"), dati.impostazioni);
-  assert.deepEqual(riletto.docenti.map((d) => d.orario), dati.scuola.docenti.map((d) => d.orario));
+  assert.deepEqual(riletto.docenti.map((d) => [d.orario, d.intervalli]),
+    dati.scuola.docenti.map((d) => [d.orario, d.intervalli]));
   assert.deepEqual(tabellaPerSostituzioni(dati), [
-    ["Docente", "Ore da recuperare (ore:minuti)"], ["A. R.", "5:30"], ["B. C.", "13:45"],
+    ["Docente", "Ore da recuperare (ore:minuti)"], ["A. R.", "5:30"], ["B. C.", "8:15"],
   ]);
   usaComeMio(dati, 1);
   assert.equal(settimana(dati).ore, 5);
+  assert.equal(settimana(dati).intervalli, 1, "anche le sorveglianze diventano mie");
 });
 
 test("tutta la scuola: un file con più ore allunga le ore al giorno", () => {
-  const dati = datiEsempio();
+  const dati = esempioSoloOre();
   applicaScuola(dati, leggiOrarioScuola("Docente;Lun 10\nA. R.;1A", dati.impostazioni));
   assert.equal(dati.impostazioni.oreGiorno, 10);
   assert.equal(dati.orario.lun.length, 10);
   assert.equal(dati.scuola.docenti[0].orario.lun[9], "1A");
   const copia = normalizzaDati(JSON.parse(JSON.stringify(dati)));
   assert.deepEqual(copia.scuola, dati.scuola, "l'elenco della scuola resta nel backup");
+});
+
+test("intervalli: ogni sorveglianza toglie la durata dell'intervallo", () => {
+  const dati = datiEsempio(); // 18 ore e 2 sorveglianze
+  const s = settimana(dati);
+  assert.equal(s.intervalli, 2);
+  assert.equal(s.minuti, 18 * 5 - 2 * 10);
+  assert.deepEqual(s.giorni.lun, { ore: 5, intervalli: 1, minuti: 15 });
+  dati.impostazioni.durateIntervalli[1] = 15;
+  assert.equal(settimana(dati).minuti, 90 - 10 - 15);
+  assert.equal(durataIntervallo(dati.impostazioni, 0), 10);
+  // Senza ore, solo sorveglianze: i minuti vanno a credito.
+  const vuoti = datiVuoti();
+  vuoti.intervalli.mar[0] = "2B";
+  assert.equal(settimana(vuoti).minuti, -10);
+});
+
+test("intervalli: cambiarli tiene sorveglianze e durate attaccate alla stessa ora", () => {
+  const dati = datiEsempio();
+  dati.impostazioni.durateIntervalli = [10, 15];
+  cambiaIntervalli(dati, "4, 3, 4");
+  assert.deepEqual(dati.impostazioni.intervalli, [3, 4]);
+  assert.deepEqual(dati.impostazioni.durateIntervalli, [10, 15], "il nuovo dopo la 3ª parte da 10");
+  assert.deepEqual(dati.intervalli.gio, ["", "cortile"]);
+  assert.deepEqual(dati.intervalli.lun, ["", ""], "dopo la 2ª non c'è più intervallo");
+  cambiaIntervalli(dati, "");
+  assert.equal(settimana(dati).intervalli, 0);
+  cambiaIntervalli(dati, "9, 12");
+  assert.deepEqual(dati.impostazioni.intervalli, [], "dopo l'ultima ora non c'è intervallo");
+});
+
+test("intervalli: i dati senza intervalli prendono quelli di partenza, vuoti", () => {
+  const vecchi = esempioSoloOre();
+  delete vecchi.impostazioni.intervalli;
+  delete vecchi.impostazioni.durateIntervalli;
+  delete vecchi.intervalli;
+  const dati = normalizzaDati(JSON.parse(JSON.stringify(vecchi)));
+  assert.deepEqual(dati.impostazioni.intervalli, [2, 4]);
+  assert.deepEqual(dati.impostazioni.durateIntervalli, [10, 10]);
+  assert.equal(settimana(dati).minuti, 90, "il conto non cambia");
+  const copia = datiEsempio();
+  assert.deepEqual(normalizzaDati(JSON.parse(JSON.stringify(copia))), copia);
 });

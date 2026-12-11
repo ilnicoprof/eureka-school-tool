@@ -251,3 +251,13 @@ Excel serve a entrambe le pagine; per questo la lettura degli orari è passata i
 risultato si può scaricare nel formato che le sostituzioni importano come ore da
 recuperare. I residui dei colleghi sono calcolati senza recuperi: il registro dei
 recuperi resta personale.
+
+## Residui: la sorveglianza dell'intervallo si scala
+
+L'intervallo è fuori dalle ore da 55 minuti: chi lo sorveglia fa servizio in più,
+e ogni sorveglianza toglie dal residuo la durata dell'intervallo (di partenza 10
+minuti). Conta solo la casella dell'intervallo compilata, la stessa che il modello
+delle sostituzioni ha già (`Lun intervallo 1`): avere lezione prima o dopo non
+basta, perché a sorvegliare è chi è indicato nel piano delle sorveglianze. Gli
+intervalli stanno dopo le ore impostate (di partenza 2ª e 4ª), con una durata
+ciascuno.

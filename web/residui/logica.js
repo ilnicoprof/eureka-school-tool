@@ -16,6 +16,8 @@
 //       oraMensa: 7,                   // 0 = nessuna mensa
 //       riferimento: 60,               // quanto dura un'ora "piena" di servizio
 //       durate: [55, 55, ...],         // quanto dura davvero la 1ª, 2ª, ... ora
+//       intervalli: [2, 4],            // dopo quali ore c'è un intervallo
+//       durateIntervalli: [10, 10],    // quanto dura ciascun intervallo
 //       anno: "2026/27",
 //       periodo: "giorni" | "settimane" | "calendario",
 //       giorniLezione: 206,            // previsti dal calendario scolastico
@@ -26,8 +28,9 @@
 //       festeNazionali: true,
 //     },
 //     orario: { lun: ["2B", "", "D", ...], ... },
+//     intervalli: { lun: ["1A", ""], ... },  // sorveglianze, una casella per intervallo
 //     recuperi: [{ n, data, minuti, causale }],
-//     scuola: { data: "2026-12-11", docenti: [{ nome, orario }] },  // tutta la scuola
+//     scuola: { data: "2026-12-11", docenti: [{ nome, orario, intervalli }] },  // tutta la scuola
 //     ultimoBackup: "2026-12-11" | null,
 //   }
 //
@@ -36,10 +39,15 @@
 // Il residuo di un'ora è riferimento − durata: 60 − 55 = 5 minuti a debito.
 // Un'ora più lunga del riferimento (es. 65) dà minuti a credito, che si
 // sottraggono.
+//
+// L'intervallo è fuori dai 55 minuti: chi lo sorveglia fa servizio in più, e
+// ogni intervallo sorvegliato toglie la sua durata (es. 10 minuti) dal residuo.
+// Conta la casella dell'intervallo piena (la classe o il luogo sorvegliato),
+// come nel modello d'orario delle sostituzioni ("Lun intervallo 1").
 
 import { interpretaOrario, intestazioneModello } from "../comune/orario.js";
 
-export const VERSIONE = 2;
+export const VERSIONE = 3;
 
 export const GIORNI = ["lun", "mar", "mer", "gio", "ven", "sab"];
 
@@ -74,6 +82,9 @@ export function impostazioniPredefinite() {
     oraMensa: 7,
     riferimento: 60,
     durate: Array(9).fill(55),
+    // Dopo la 2ª e dopo la 4ª ora, da 10 minuti.
+    intervalli: [2, 4],
+    durateIntervalli: [10, 10],
     // I dati dell'anno cambiano ogni anno: si decidono con il calendario
     // scolastico regionale e le delibere del Consiglio d'istituto.
     anno: annoScolasticoDi(oggi()),
@@ -97,6 +108,11 @@ export function orarioVuoto(oreGiorno = 9) {
   return Object.fromEntries(GIORNI.map((g) => [g, Array(oreGiorno).fill("")]));
 }
 
+// Le caselle delle sorveglianze: una per intervallo, per ogni giorno.
+export function intervalliVuoti(quanti = 2) {
+  return Object.fromEntries(GIORNI.map((g) => [g, Array(quanti).fill("")]));
+}
+
 export function datiVuoti() {
   const impostazioni = impostazioniPredefinite();
   return {
@@ -104,6 +120,7 @@ export function datiVuoti() {
     docente: "",
     impostazioni,
     orario: orarioVuoto(impostazioni.oreGiorno),
+    intervalli: intervalliVuoti(impostazioni.intervalli.length),
     recuperi: [],
     scuola: { data: null, docenti: [] },
     ultimoBackup: null,
@@ -152,32 +169,55 @@ export function residuoOra(impostazioni, ora) {
   return rif - (Number.isFinite(durata) && durata > 0 ? durata : rif);
 }
 
+// Durata in minuti del k-esimo intervallo (da 0): 10 se non impostata.
+export function durataIntervallo(impostazioni, k) {
+  const d = Number(impostazioni.durateIntervalli?.[k]);
+  return Number.isFinite(d) && d >= 0 ? d : 10;
+}
+
+// Dopo quali ore c'è l'intervallo: numeri interi tra 1 e l'ultima ora meno una,
+// senza doppioni, in ordine. Accetta anche il testo "2, 4".
+export function normalizzaIntervalli(valore, oreGiorno) {
+  const lista = Array.isArray(valore) ? valore : String(valore ?? "").split(/[^\d]+/);
+  return [...new Set(lista.map((v) => Math.trunc(Number(v))))]
+    .filter((n) => n >= 1 && n < oreGiorno)
+    .sort((a, b) => a - b);
+}
+
 // ---------------------------------------------------------------------------
 // La settimana
 
-// Quante ore e quanti minuti di residuo in ogni giorno della settimana.
-//   { giorni: { lun: { ore, minuti }, ... }, ore, minuti }
+// Quante ore, quanti intervalli sorvegliati e quanti minuti di residuo in ogni
+// giorno della settimana.
+//   { giorni: { lun: { ore, intervalli, minuti }, ... }, ore, intervalli, minuti }
 export function settimana(dati) {
-  return settimanaDi(dati.impostazioni, dati.orario);
+  return settimanaDi(dati.impostazioni, dati.orario, dati.intervalli);
 }
 
 // Lo stesso conto per un orario qualunque (anche di un collega).
-export function settimanaDi(imp, orario) {
+export function settimanaDi(imp, orario, sorveglianze = {}) {
   const giorni = {};
-  let ore = 0, minuti = 0;
+  let ore = 0, intervalli = 0, minuti = 0;
   for (const g of imp.giorni) {
     const celle = orario[g] ?? [];
-    let oreG = 0, minG = 0;
+    let oreG = 0, intG = 0, minG = 0;
     for (let i = 0; i < imp.oreGiorno; i++) {
       if (!String(celle[i] ?? "").trim()) continue;
       oreG += 1;
       minG += residuoOra(imp, i + 1);
     }
-    giorni[g] = { ore: oreG, minuti: minG };
+    const pause = sorveglianze?.[g] ?? [];
+    for (let k = 0; k < imp.intervalli.length; k++) {
+      if (!String(pause[k] ?? "").trim()) continue;
+      intG += 1;
+      minG -= durataIntervallo(imp, k);
+    }
+    giorni[g] = { ore: oreG, intervalli: intG, minuti: minG };
     ore += oreG;
+    intervalli += intG;
     minuti += minG;
   }
-  return { giorni, ore, minuti };
+  return { giorni, ore, intervalli, minuti };
 }
 
 // ---------------------------------------------------------------------------
@@ -312,7 +352,7 @@ export function giorniEffettivi(impostazioni) {
 // Il conto completo, con ogni passaggio per poterlo spiegare.
 //   {
 //     settimana: (vedi settimana()),
-//     righe: [{ giorno, ore, minutiGiorno, volte, minuti }],
+//     righe: [{ giorno, ore, intervalli, minutiGiorno, volte, minuti }],
 //     totale, recuperati, saldo, valido, calendario, giorni
 //   }
 // "volte" è quante volte quel giorno si ripete nell'anno: le settimane
@@ -320,20 +360,20 @@ export function giorniEffettivi(impostazioni) {
 // lezione effettivi. Il totale si arrotonda al minuto solo alla fine.
 export function calcola(dati) {
   const imp = dati.impostazioni;
-  return calcolaOrario(imp, dati.orario, dati.recuperi);
+  return calcolaOrario(imp, dati.orario, dati.recuperi, dati.intervalli);
 }
 
 // Il conto dell'anno per un orario, con i recuperi indicati (nessuno per i
 // colleghi dell'elenco della scuola).
-export function calcolaOrario(imp, orario, recuperi = []) {
-  const sett = settimanaDi(imp, orario);
+export function calcolaOrario(imp, orario, recuperi = [], sorveglianze = {}) {
+  const sett = settimanaDi(imp, orario, sorveglianze);
   const calendario = imp.periodo === "calendario" ? giorniDiLezione(imp) : null;
   const giorni = imp.periodo === "giorni" ? giorniEffettivi(imp) : null;
   const settimane = giorni ? giorni.settimane : Math.max(0, Number(imp.settimane) || 0);
   const righe = imp.giorni.map((g) => {
-    const { ore, minuti } = sett.giorni[g];
+    const { ore, intervalli, minuti } = sett.giorni[g];
     const volte = calendario ? (calendario.conteggio[g] ?? 0) : settimane;
-    return { giorno: g, ore, minutiGiorno: minuti, volte, minuti: minuti * volte };
+    return { giorno: g, ore, intervalli, minutiGiorno: minuti, volte, minuti: minuti * volte };
   });
   const totale = Math.round(righe.reduce((s, r) => s + r.minuti, 0));
   const recuperati = recuperi.reduce((s, r) => s + r.minuti, 0);
@@ -422,6 +462,25 @@ export function cambiaOreGiorno(dati, n) {
   if (dati.scuola) {
     for (const d of dati.scuola.docenti) d.orario = allunga(d.orario, ore);
   }
+  // Un intervallo dopo l'ultima ora non ha più senso.
+  cambiaIntervalli(dati, imp.intervalli);
+}
+
+// Cambia dopo quali ore c'è l'intervallo. Le durate e le sorveglianze già
+// scritte restano attaccate all'intervallo che segue la stessa ora.
+export function cambiaIntervalli(dati, valore) {
+  const imp = dati.impostazioni;
+  const prima = imp.intervalli;
+  const dopo = normalizzaIntervalli(valore, imp.oreGiorno);
+  const sposta = (vecchie, vuoto) => dopo.map((ora) => {
+    const k = prima.indexOf(ora);
+    return k >= 0 && vecchie[k] !== undefined ? vecchie[k] : vuoto;
+  });
+  imp.durateIntervalli = sposta(imp.durateIntervalli, 10);
+  const spostaTutte = (sorv) => Object.fromEntries(GIORNI.map((g) => [g, sposta(sorv?.[g] ?? [], "")]));
+  dati.intervalli = spostaTutte(dati.intervalli);
+  for (const d of dati.scuola?.docenti ?? []) d.intervalli = spostaTutte(d.intervalli);
+  imp.intervalli = dopo;
 }
 
 // Ripulisce i dati letti dal browser o da un backup: valori mancanti o strani
@@ -446,6 +505,15 @@ export function normalizzaDati(grezzi) {
   imp.durate = Array.from({ length: imp.oreGiorno }, (_, i) => {
     const d = Math.round(Number(durate[i]));
     return d > 0 && d <= 240 ? d : 55;
+  });
+  // I dati senza intervalli (versioni precedenti) prendono quelli di partenza,
+  // con le caselle delle sorveglianze vuote: il conto non cambia.
+  imp.intervalli = g.intervalli === undefined ? normalizzaIntervalli(base.intervalli, imp.oreGiorno)
+    : normalizzaIntervalli(g.intervalli, imp.oreGiorno);
+  const durateInt = Array.isArray(g.durateIntervalli) ? g.durateIntervalli : [];
+  imp.durateIntervalli = imp.intervalli.map((_, k) => {
+    const d = Math.round(Number(durateInt[k]));
+    return d >= 0 && d <= 120 ? d : 10;
   });
   imp.anno = /^\d{4}\/\d{2}$/.test(g.anno ?? "") ? g.anno : base.anno;
   imp.periodo = ["giorni", "settimane", "calendario"].includes(g.periodo) ? g.periodo : base.periodo;
@@ -478,8 +546,9 @@ export function normalizzaDati(grezzi) {
     docente: String(grezzi.docente ?? "").slice(0, 80),
     impostazioni: imp,
     orario,
+    intervalli: celleIntervalli(grezzi.intervalli, imp.intervalli.length),
     recuperi,
-    scuola: normalizzaScuola(grezzi.scuola, imp.oreGiorno),
+    scuola: normalizzaScuola(grezzi.scuola, imp),
     ultimoBackup: /^\d{4}-\d{2}-\d{2}$/.test(grezzi.ultimoBackup ?? "") ? grezzi.ultimoBackup : null,
   };
 }
@@ -488,11 +557,20 @@ export function normalizzaDati(grezzi) {
 // Tutta la scuola: l'orario di tutti i docenti, dallo stesso modello delle
 // sostituzioni (web/comune/orario.js), per vedere i residui di ciascuno.
 
-function normalizzaScuola(grezza, oreGiorno) {
+function normalizzaScuola(grezza, imp) {
   const docenti = (Array.isArray(grezza?.docenti) ? grezza.docenti : [])
     .filter((d) => d && String(d.nome ?? "").trim())
-    .map((d) => ({ nome: String(d.nome).trim().slice(0, 80), orario: allunga(d.orario, oreGiorno) }));
+    .map((d) => ({
+      nome: String(d.nome).trim().slice(0, 80),
+      orario: allunga(d.orario, imp.oreGiorno),
+      intervalli: celleIntervalli(d.intervalli, imp.intervalli.length),
+    }));
   return { data: /^\d{4}-\d{2}-\d{2}$/.test(grezza?.data ?? "") ? grezza.data : null, docenti };
+}
+
+// Le caselle delle sorveglianze, ripulite e della lunghezza giusta.
+function celleIntervalli(grezze, quanti) {
+  return allunga(grezze, quanti);
 }
 
 function allunga(orario, oreGiorno) {
@@ -503,18 +581,23 @@ function allunga(orario, oreGiorno) {
 }
 
 // Legge l'orario di tutti i docenti incollato o da file.
-//   { docenti: [{ nome, orario }], avvisi, oreGiorno }
-// Le colonne degli intervalli, se ci sono, si leggono e si ignorano: la
-// sorveglianza non cambia i residui.
+//   { docenti: [{ nome, orario, intervalli }], avvisi, oreGiorno }
+// Le colonne "Lun intervallo 1", "Lun intervallo 2"... sono le sorveglianze:
+// contano, come nel proprio orario.
 export function leggiOrarioScuola(testo, impostazioni) {
-  const imp = { ...impostazioni, intervalli: Array.from({ length: MAX_ORE }, (_, i) => i + 1) };
-  const { docenti, avvisi, oreGiorno } = interpretaOrario(testo, imp);
+  const { docenti, avvisi, oreGiorno } = interpretaOrario(testo, impostazioni);
   let ore = oreGiorno;
   if (ore > MAX_ORE) {
     avvisi.push(`Il file arriva alla ${ore}ª ora: tengo le prime ${MAX_ORE}.`);
     ore = MAX_ORE;
   }
-  return { docenti: docenti.map((d) => ({ nome: d.nome, orario: allunga(d.orario, ore) })), avvisi, oreGiorno: ore };
+  const quanti = impostazioni.intervalli.length;
+  return {
+    docenti: docenti.map((d) => ({
+      nome: d.nome, orario: allunga(d.orario, ore), intervalli: celleIntervalli(d.intervalli, quanti),
+    })),
+    avvisi, oreGiorno: ore,
+  };
 }
 
 // Sostituisce l'elenco della scuola con quello letto. Se il file ha più ore al
@@ -526,19 +609,25 @@ export function applicaScuola(dati, letti, data = oggi()) {
     data,
     docenti: [...letti.docenti]
       .sort((a, b) => a.nome.localeCompare(b.nome, "it", { sensitivity: "base" }))
-      .map((d) => ({ nome: d.nome, orario: allunga(d.orario, ore) })),
+      .map((d) => ({
+        nome: d.nome, orario: allunga(d.orario, ore),
+        intervalli: celleIntervalli(d.intervalli, dati.impostazioni.intervalli.length),
+      })),
   };
 }
 
 // I residui di ogni docente con le impostazioni della pagina (durate, mensa,
-// giorni dell'anno). { righe: [{ nome, ore, settimana, totale }], totale, valido }
+// giorni dell'anno). { righe: [{ nome, ore, intervalli, settimana, totale }], totale, valido }
 export function residuiScuola(dati) {
   const imp = dati.impostazioni;
   let valido = true;
   const righe = dati.scuola.docenti.map((d, i) => {
-    const c = calcolaOrario(imp, d.orario);
+    const c = calcolaOrario(imp, d.orario, [], d.intervalli);
     valido = c.valido;
-    return { i, nome: d.nome, ore: c.settimana.ore, settimana: c.settimana.minuti, totale: c.totale };
+    return {
+      i, nome: d.nome, ore: c.settimana.ore, intervalli: c.settimana.intervalli,
+      settimana: c.settimana.minuti, totale: c.totale,
+    };
   });
   if (!righe.length) valido = calcolaOrario(imp, {}).valido;
   return { righe, totale: righe.reduce((s, r) => s + r.totale, 0), valido };
@@ -550,8 +639,12 @@ export function modelloScuola(dati) {
   const imp = dati.impostazioni;
   const righe = [intestazioneModello(imp)];
   for (const d of dati.scuola.docenti) {
+    // Nello stesso ordine dell'intestazione: dopo l'ora, il suo intervallo.
     righe.push([d.nome, ...imp.giorni.flatMap((g) =>
-      Array.from({ length: imp.oreGiorno }, (_, o) => d.orario[g]?.[o] ?? ""))]);
+      Array.from({ length: imp.oreGiorno }, (_, o) => {
+        const k = imp.intervalli.indexOf(o + 1);
+        return k >= 0 ? [d.orario[g]?.[o] ?? "", d.intervalli?.[g]?.[k] ?? ""] : [d.orario[g]?.[o] ?? ""];
+      }).flat())]);
   }
   return righe;
 }
@@ -567,7 +660,9 @@ export function tabellaPerSostituzioni(dati) {
 // Copia l'orario di un docente dell'elenco nel proprio orario.
 export function usaComeMio(dati, indice) {
   const d = dati.scuola.docenti[indice];
-  if (d) dati.orario = allunga(d.orario, dati.impostazioni.oreGiorno);
+  if (!d) return;
+  dati.orario = allunga(d.orario, dati.impostazioni.oreGiorno);
+  dati.intervalli = celleIntervalli(d.intervalli, dati.impostazioni.intervalli.length);
 }
 
 // Un orario di esempio da 18 ore del mattino, con ore da 55 minuti, e un anno con 172
@@ -584,6 +679,9 @@ export function datiEsempio() {
   dati.orario.mer = riga("3C", "3C", "", "D", "", "");
   dati.orario.gio = riga("", "", "1A", "3C", "2B", "");
   dati.orario.ven = riga("2B", "3C", "1A", "", "", "");
+  // Due sorveglianze: il 1° intervallo del lunedì, il 2° del giovedì.
+  dati.intervalli.lun[0] = "1A";
+  dati.intervalli.gio[1] = "cortile";
   return dati;
 }
 

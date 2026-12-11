@@ -24,8 +24,15 @@ la pagina: non vengono inviati a nessun server. Per ritrovarli altrove,
    **mensa** (7ª: si scrive la classe con cui ci si va) e la **8ª e 9ª** del
    pomeriggio del tempo prolungato. Nei giorni senza rientro restano vuote e non
    contano. Se la mensa dura 60 minuti basta scriverlo nella sua colonna *min* e non
-   lascia residuo. Ora della mensa (0 = nessuna) e ore al giorno si cambiano nelle
-   impostazioni; chi aveva già salvato un orario da 6 ore se le ritrova aggiunte, vuote.
+   lascia residuo.
+   Dopo la 2ª e dopo la 4ª ora ci sono le righe del **1° e 2° intervallo**: lì si
+   scrive la classe o il luogo che si sorveglia. L'intervallo è fuori dai 55 minuti,
+   quindi ogni sorveglianza è servizio in più e **toglie dal residuo** la durata
+   dell'intervallo (di partenza 10 minuti, si cambia nella sua colonna *min*). Per
+   esempio 18 ore × 5 min − 2 intervalli × 10 min = 1 h 10 min a settimana.
+   Ora della mensa (0 = nessuna) e ore al giorno si cambiano nelle
+   impostazioni, come le ore dopo cui c'è l'intervallo (`2, 4`); chi aveva già salvato un
+   orario da 6 ore o senza intervalli se li ritrova aggiunti, vuoti.
 2. **Impostazioni e backup → Anno scolastico**: i dati dell'anno, che cambiano ogni
    anno e si prendono dal calendario scolastico della regione e dalle delibere del
    Consiglio d'istituto. Ci sono tre modi di contare:
@@ -64,7 +71,8 @@ calcola i residui di tutti i docenti in una volta.
 1. Si prepara l'orario con **lo stesso modello delle Sostituzioni**: una riga per
    docente, una colonna per ogni ora (`Docente · Lun 1 · … · Lun 7 (mensa) · Lun 8 ·
    Lun 9 · Mar 1 · … · Ven 9`). Un orario già preparato per le Sostituzioni va bene
-   così, anche con le colonne degli intervalli, che non cambiano i residui.
+   così. Le colonne `Lun intervallo 1`, `Lun intervallo 2`… sono le sorveglianze e
+   contano come nell'orario personale.
    *Scarica il modello* dà un file CSV già intestato da aprire in Excel.
 2. Si copia la tabella da Excel e la si incolla nella casella, oppure si carica il
    file CSV (i file .xlsx vanno prima salvati come CSV). Sotto compare quanti docenti
