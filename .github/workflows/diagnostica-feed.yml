@@ -18,6 +18,42 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Prove Python
+        env:
+          URL: ${{ vars.CIRCOLARI_FEED_URL }}
+        run: |
+          python - <<'PY'
+          import http.client, os, urllib.request, urllib.error
+          from eureka.comune import feed
+          url = feed.normalizza_url(os.environ["URL"])
+          senza_www = url.replace("://www.", "://")
+          def mostra(titolo, funzione):
+              try:
+                  stato, corpo = funzione()
+              except urllib.error.HTTPError as e:
+                  stato, corpo = e.code, e.read()
+              except Exception as e:
+                  stato, corpo = type(e).__name__, str(e).encode()
+              testo = corpo[:120].decode("utf-8", "replace").replace("\n", " ").replace("\r", " ")
+              print(f"::notice title=P{titolo}::{stato} | {testo}")
+          def apri(u, **intestazioni):
+              def f():
+                  with urllib.request.urlopen(urllib.request.Request(u, headers=intestazioni), timeout=20) as r:
+                      return r.status, r.read()
+              return f
+          mostra("1 scarica() del bot, www", lambda: (200, feed.scarica(url)))
+          mostra("2 scarica() del bot, senza www", lambda: (200, feed.scarica(senza_www)))
+          mostra("3 urllib nudo, www", apri(url))
+          mostra("4 urllib nudo, senza www", apri(senza_www))
+          mostra("5 urllib solo Accept, senza www", apri(senza_www, Accept="application/rss+xml, application/xml;q=0.9, */*;q=0.8"))
+          mostra("6 urllib solo UA, senza www", apri(senza_www, **{"User-Agent": feed.USER_AGENT}))
+          mostra("7 urllib Accept */*, senza www", apri(senza_www, Accept="*/*"))
+          PY
+
       - name: Prove
         env:
           URL: ${{ vars.CIRCOLARI_FEED_URL }}
