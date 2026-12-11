@@ -166,6 +166,15 @@ movimenti esistessero. Le correzioni fatte direttamente sul numero diventano
 anch'esse movimenti ("correzione manuale"), perché un saldo che cambia senza
 motivo è proprio ciò che il registro deve evitare.
 
+## Sostituzioni: elenco dei docenti incollato, non un file Excel
+
+L'elenco si importa incollando il testo o da un file CSV, non leggendo un .xlsx:
+quando si copia una colonna (o più) da Excel o da un foglio Google, negli appunti
+arriva testo separato da tabulazioni, che la pagina legge senza librerie. Così
+funziona con qualunque programma e qualunque formato di partenza. Il caricamento
+dell'orario completo da Excel resta in programma, sul formato del programma degli
+orari usato dalla scuola.
+
 ## Sostituzioni: inserimento a mano prima dell'Excel
 
 L'inserimento a mano non dipende dal programma degli orari usato dalla scuola, e

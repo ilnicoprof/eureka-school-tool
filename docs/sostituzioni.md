@@ -25,8 +25,16 @@ questo serve il backup.
 ## Preparazione, una volta all'anno
 
 1. Scheda **Impostazioni e backup**: giorni di lezione e ore al giorno.
-2. Scheda **Docenti e orario**: si aggiunge ogni docente (nome o iniziali) e si
-   compila la griglia settimanale. In ogni casella va:
+2. Scheda **Docenti e orario**: si inseriscono i docenti, in due modi:
+   - uno alla volta, con nome o iniziali;
+   - tutti insieme, con *Importa un elenco di docenti*: si incolla un nome per
+     riga (va bene copiare una colonna da Excel o da un foglio Google) oppure si
+     carica un file CSV o di testo. Se si copiano più colonne, l'ordine è
+     **nome · disciplina · ore da recuperare**; le ultime due sono facoltative.
+     Una riga di intestazione viene saltata, i nomi già presenti pure, e chi ha
+     "sostegno" nella disciplina viene segnato come docente di sostegno.
+
+   Poi si apre ciascun docente e si compila la griglia settimanale. In ogni casella va:
    - la classe (es. `2B`);
    - `D` se in quell'ora è a disposizione (potenziamento, completamento);
    - niente se è libero.
@@ -34,9 +42,12 @@ questo serve il backup.
    Per i docenti di sostegno si spunta *Docente di sostegno* e nelle caselle si
    scrive la classe in cui lavorano. Chi accetta ore eccedenti a pagamento va
    spuntato come *Disponibile a ore eccedenti*.
-3. Le **ore da recuperare** si registrano nella scheda **Registro docenti**:
-   numero di ore, data e causale (es. "permesso breve"). Anche le correzioni fatte
-   dalla scheda Docenti, con − e + o scrivendo il numero, restano nel registro.
+3. Le **ore da recuperare** si modificano direttamente nell'elenco dei docenti:
+   - **+** registra un permesso breve di un'ora con la data di oggi;
+   - **−**, oppure scrivere il numero, registra una correzione.
+
+   Per un permesso di un altro giorno o con un'altra causale si usa il modulo nel
+   **Registro docenti**. In ogni caso la variazione resta nel registro del docente.
 
 Per vedere come funziona prima di inserire i dati veri: *Carica dati di esempio*.
 

@@ -9,6 +9,7 @@ import {
   proponi, conferma, annullaGiornata, riepilogoMese, normalizzaDati,
   giornataVuota, giornoDaData, nuovoDocente, impostazioniPredefinite,
   annullaSostituzione, registraMovimento, eliminaMovimento, registroDocente, riepilogoDocenti,
+  interpretaElenco, aggiungiDocenti, datiVuoti,
 } from "../../web/sostituzioni/logica.js";
 import { datiEsempio as esempioCompleto } from "../../web/sostituzioni/esempio.js";
 
@@ -440,4 +441,42 @@ test("riepilogo di tutti i docenti", () => {
   assert.equal(st.disposizione, 2);
   assert.equal(st.ultima, VENERDI);
   assert.equal(righe.find((r) => r.nome === "G. V.").ultima, null);
+});
+
+// ---------------------------------------------------------------------------
+// Importazione dell'elenco dei docenti
+
+test("elenco di soli nomi, uno per riga", () => {
+  assert.deepEqual(interpretaElenco("A. B.\n\n  C. D.  \n").map((d) => d.nome), ["A. B.", "C. D."]);
+});
+
+test("elenco copiato da Excel con intestazione e colonne", () => {
+  const testo = "Docente\tDisciplina\tOre da recuperare\r\n" +
+    "A. B.\tLettere\t2\r\nC. D.\tSostegno\t\r\nE. F.\tInglese\t1,0\r\n";
+  assert.deepEqual(interpretaElenco(testo), [
+    { nome: "A. B.", disciplina: "Lettere", residui: 2, sostegno: false },
+    { nome: "C. D.", disciplina: "Sostegno", residui: 0, sostegno: true },
+    { nome: "E. F.", disciplina: "Inglese", residui: 1, sostegno: false },
+  ]);
+});
+
+test("elenco CSV con punto e virgola e virgolette", () => {
+  const testo = "\ufeffnome;disciplina\n\"A. B.\";\"Matematica, scienze\"\n";
+  assert.deepEqual(interpretaElenco(testo), [
+    { nome: "A. B.", disciplina: "Matematica, scienze", residui: 0, sostegno: false },
+  ]);
+});
+
+test("aggiunta dei docenti: doppioni saltati, ore iniziali nel registro", () => {
+  let dati = datiVuoti();
+  ({ dati } = aggiungiDocenti(dati, interpretaElenco("A. B.;Lettere;2\nC. D."), VENERDI));
+  const esito = aggiungiDocenti(dati, interpretaElenco("a. b.\nE. F."), VENERDI);
+  assert.deepEqual(esito.aggiunti, ["E. F."]);
+  assert.deepEqual(esito.saltati, ["a. b."]);
+  dati = esito.dati;
+  assert.deepEqual(dati.docenti.map((d) => [d.id, d.nome, d.residui]), [
+    ["d1", "A. B.", 2], ["d2", "C. D.", 0], ["d3", "E. F.", 0],
+  ]);
+  const reg = registroDocente(dati, "d1");
+  assert.deepEqual(reg.voci.map((v) => [v.descrizione, v.delta, v.saldo]), [["situazione iniziale", 2, 2]]);
 });

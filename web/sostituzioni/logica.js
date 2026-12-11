@@ -172,6 +172,58 @@ export function nuovoDocente(dati, nome) {
   };
 }
 
+// Legge un elenco di docenti incollato (anche da una colonna di Excel) o da un
+// file CSV/testo: una riga per docente, con colonne facoltative separate da
+// tabulazione, punto e virgola o virgola:
+//
+//   nome ; disciplina ; ore da recuperare
+//
+// Una prima riga di intestazione ("Docente", "Nome", ...) viene saltata.
+// Se la disciplina contiene "sostegno" il docente è segnato come di sostegno.
+export function interpretaElenco(testo) {
+  const righe = String(testo || "").replace(/^\ufeff/, "").split(/\r?\n/)
+    .map((r) => r.trim()).filter(Boolean);
+  if (!righe.length) return [];
+  const separatore = ["\t", ";", ","].find((sep) => righe.some((r) => r.includes(sep)));
+  const colonne = (r) => (separatore ? r.split(separatore) : [r])
+    .map((c) => c.trim().replace(/^"(.*)"$/, "$1").trim());
+  if (/^(docente|docenti|nome|nominativo|cognome)\b/i.test(colonne(righe[0])[0])) righe.shift();
+
+  const docenti = [];
+  for (const r of righe) {
+    const [nome, disciplina = "", ore = ""] = colonne(r);
+    if (!nome) continue;
+    docenti.push({
+      nome, disciplina,
+      residui: Math.max(0, Math.round(Number(String(ore).replace(",", ".")) || 0)),
+      sostegno: /sostegno/i.test(disciplina),
+    });
+  }
+  return docenti;
+}
+
+// Aggiunge i docenti di un elenco, saltando quelli già presenti con lo stesso
+// nome. Le ore da recuperare iniziali entrano nel registro come movimento.
+export function aggiungiDocenti(dati, elenco, data, causale = "situazione iniziale") {
+  let nuovi = structuredClone(dati);
+  const presenti = new Set(nuovi.docenti.map((d) => d.nome.toLocaleLowerCase("it")));
+  const aggiunti = [], saltati = [];
+  for (const voce of elenco) {
+    const chiave = voce.nome.toLocaleLowerCase("it");
+    if (presenti.has(chiave)) { saltati.push(voce.nome); continue; }
+    presenti.add(chiave);
+    const d = nuovoDocente(nuovi, voce.nome);
+    d.disciplina = voce.disciplina || "";
+    d.sostegno = Boolean(voce.sostegno);
+    nuovi.docenti.push(d);
+    if (voce.residui > 0) {
+      nuovi = registraMovimento(nuovi, { docente: d.id, ore: voce.residui, data, causale }).dati;
+    }
+    aggiunti.push(voce.nome);
+  }
+  return { dati: nuovi, aggiunti, saltati };
+}
+
 // Completa e ripulisce dati letti da un backup o dal browser, così l'app non si
 // rompe con file vecchi o modificati a mano.
 export function normalizzaDati(grezzi) {

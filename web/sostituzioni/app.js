@@ -6,6 +6,7 @@ import {
   datiVuoti, giornataVuota, normalizzaDati, normalizzaCella, normalizzaClasse,
   nuovoDocente, giornoDaData, oggi, proponi, conferma, annullaGiornata, riepilogoMese,
   annullaSostituzione, registraMovimento, eliminaMovimento, registroDocente, riepilogoDocenti,
+  interpretaElenco, aggiungiDocenti,
 } from "./logica.js";
 import { datiEsempio } from "./esempio.js";
 
@@ -16,6 +17,8 @@ let dati = carica();
 let schedaAttiva = "giornata";
 let docenteAperto = null;
 let docenteRegistro = null;
+let testoElenco = "";
+let esitoElenco = "";
 let meseStorico = oggi().slice(0, 7);
 let messaggio = "";
 
@@ -125,8 +128,9 @@ function disegnaGiornata() {
     el.innerHTML = `
       <div class="benvenuto">
         <h2>Per iniziare</h2>
-        <p>Inserisci i docenti con il loro orario nella scheda <b>Docenti e orario</b>,
-           oppure riprendi un backup esportato in precedenza.</p>
+        <p>Inserisci i docenti nella scheda <b>Docenti e orario</b>: uno alla volta, oppure
+           incollando l'elenco (anche copiato da Excel). Poi compili l'orario di ciascuno.
+           Se hai già lavorato su un altro computer, riprendi il backup.</p>
         <p>
           <button type="button" data-azione="scheda" data-scheda="docenti">Inserisci i docenti</button>
           <button type="button" data-azione="scheda" data-scheda="impostazioni">Importa un backup</button>
@@ -397,9 +401,12 @@ function disegnaElenco() {
       <td><button type="button" class="link" data-azione="apri-docente" data-docente="${esc(d.id)}">${esc(d.nome)}</button></td>
       <td>${esc(d.disciplina)}${d.sostegno ? ' <span class="etichetta">sostegno</span>' : ""}${d.eccedenti ? ' <span class="etichetta">eccedenti</span>' : ""}</td>
       <td class="residui">
-        <button type="button" class="icona" data-azione="residui" data-docente="${esc(d.id)}" data-delta="-1" aria-label="Un'ora in meno">−</button>
-        <span>${d.residui}</span>
-        <button type="button" class="icona" data-azione="residui" data-docente="${esc(d.id)}" data-delta="1" aria-label="Un'ora in più">+</button>
+        <button type="button" class="icona" data-azione="residui" data-docente="${esc(d.id)}" data-delta="-1"
+          title="Toglie un'ora (correzione)" aria-label="Un'ora in meno per ${esc(d.nome)}">−</button>
+        <input type="number" min="0" class="numero-residui" value="${d.residui}" data-cambia="residui-num"
+          data-docente="${esc(d.id)}" aria-label="Ore da recuperare di ${esc(d.nome)}">
+        <button type="button" class="icona" data-azione="residui" data-docente="${esc(d.id)}" data-delta="1"
+          title="Aggiunge un'ora: permesso breve di oggi" aria-label="Permesso breve di un'ora per ${esc(d.nome)}">+</button>
       </td>
     </tr>`).join("");
   $("#elenco-docenti").innerHTML = `
@@ -409,10 +416,35 @@ function disegnaElenco() {
         <input type="text" name="nome" placeholder="Nome o iniziali, es. M. R." required aria-label="Nome del nuovo docente">
         <button type="submit">Aggiungi</button>
       </form>
+      <details class="importa" ${!dati.docenti.length || testoElenco || esitoElenco ? "open" : ""}>
+        <summary>Importa un elenco di docenti</summary>
+        <p class="nota">Un docente per riga. Puoi copiare una colonna da Excel o da un foglio
+          Google e incollarla qui; se copi più colonne, l'ordine è
+          <b>nome · disciplina · ore da recuperare</b> (le ultime due facoltative).
+          L'orario si compila poi a mano per ciascuno. I nomi già presenti vengono saltati.</p>
+        <textarea rows="6" data-input="elenco" placeholder="M. R.&#10;L. B.&#9;Matematica&#9;2&#10;G. V.&#9;Inglese"
+          aria-label="Elenco dei docenti">${esc(testoElenco)}</textarea>
+        <div class="azioni">
+          <button type="button" data-azione="importa-elenco">Aggiungi i docenti</button>
+          <label class="bottone secondario">Carica un file CSV o di testo
+            <input type="file" accept=".csv,.txt,text/csv,text/plain" data-cambia="elenco-file" hidden></label>
+          <span class="nota" id="conta-elenco">${contaElenco()}</span>
+        </div>
+        ${esitoElenco ? `<p class="successo">${esc(esitoElenco)}</p>` : ""}
+      </details>
       ${dati.docenti.length ? `<table class="elenco">
         <thead><tr><th>Docente</th><th>Disciplina</th><th>Ore da recuperare</th></tr></thead>
-        <tbody>${righe}</tbody></table>` : `<p class="nota">Ancora nessun docente.</p>`}
+        <tbody>${righe}</tbody></table>
+        <p class="nota">Con <b>+</b> registri un permesso breve di un'ora con la data di oggi; con
+          <b>−</b> o scrivendo il numero fai una correzione. Tutto resta nel Registro docenti, dove
+          puoi anche indicare un'altra data o una causale diversa.</p>` : ""}
     </div>`;
+  esitoElenco = "";
+}
+
+function contaElenco() {
+  const n = interpretaElenco(testoElenco).length;
+  return n ? `${n} ${n === 1 ? "docente trovato" : "docenti trovati"}` : "";
 }
 
 function disegnaDocente() {
@@ -687,8 +719,19 @@ const azioni = {
     const delta = Number(b.dataset.delta);
     dati = registraMovimento(dati, {
       docente: b.dataset.docente, ore: delta, data: oggi(),
-      causale: delta > 0 ? "aggiunta manuale" : "correzione manuale",
+      causale: delta > 0 ? "permesso breve" : "correzione manuale",
     }).dati;
+    salva(); disegna();
+  },
+  "importa-elenco"() {
+    const elenco = interpretaElenco(testoElenco);
+    if (!elenco.length) { alert("L'elenco è vuoto: incolla i nomi, uno per riga."); return; }
+    const esito = aggiungiDocenti(dati, elenco, oggi());
+    dati = esito.dati;
+    esitoElenco = `Aggiunti ${esito.aggiunti.length} docenti.` +
+      (esito.saltati.length ? ` Già presenti, saltati: ${esito.saltati.join(", ")}.` : "") +
+      " Ora apri ciascuno per compilare l'orario.";
+    testoElenco = "";
     salva(); disegna();
   },
   "apri-registro"(b) {
@@ -749,6 +792,22 @@ const modifiche = {
     salva(); disegna();
   },
 
+  "residui-num"(el) {
+    const d = docente(el.dataset.docente);
+    const nuovo = Math.max(0, Math.round(Number(el.value) || 0));
+    dati = registraMovimento(dati, {
+      docente: d.id, ore: nuovo - d.residui, data: oggi(), causale: "correzione manuale",
+    }).dati;
+    salva(); disegna();
+  },
+  "elenco-file"(el) {
+    const file = el.files[0];
+    el.value = "";
+    if (!file) return;
+    const lettore = new FileReader();
+    lettore.onload = () => { testoElenco = String(lettore.result); disegna(); };
+    lettore.readAsText(file);
+  },
   campo(el) {
     const d = docente(docenteAperto);
     const campo = el.dataset.campo;
@@ -828,6 +887,12 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   const el = e.target.closest("[data-cambia]");
   if (el && modifiche[el.dataset.cambia]) modifiche[el.dataset.cambia](el);
+});
+
+document.addEventListener("input", (e) => {
+  if (e.target.dataset?.input !== "elenco") return;
+  testoElenco = e.target.value;
+  $("#conta-elenco").textContent = contaElenco();
 });
 
 document.addEventListener("submit", (e) => {
