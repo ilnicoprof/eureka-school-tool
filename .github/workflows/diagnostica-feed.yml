@@ -28,18 +28,16 @@ jobs:
           CHROME="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
           prova() {
             titolo="$1"; shift
-            risultato=$(curl -sS -o corpo.txt -w '%{http_code} | %{content_type}' --max-time 20 "$@" 2>&1 | tail -1)
-            inizio=$(head -c 80 corpo.txt 2>/dev/null | tr -d '\r\n' | tr -c '[:print:]' ' ')
-            echo "::notice title=$titolo::$risultato | $inizio"
+            dove=$(curl -sS -o /dev/null -w '%{http_code} -> %{redirect_url}' --max-time 20 "$@" 2>&1 | tail -1)
+            finale=$(curl -sS -L -o corpo.txt -w '%{http_code} | %{content_type} | %{num_redirects} rimandi | %{url_effective}' --max-time 20 "$@" 2>&1 | tail -1)
+            inizio=$(head -c 60 corpo.txt 2>/dev/null | tr -d '\r\n' | tr -c '[:print:]' ' ')
+            echo "::notice title=$titolo::$dove || seguito: $finale | $inizio"
           }
           prova "1 curl semplice"            "$FEED"
           prova "2 come il bot"              -A "Mozilla/5.0 (compatible; EurekaSchoolTool/1.0; lettore RSS)" -H "Accept: application/rss+xml, application/xml;q=0.9, */*;q=0.8" "$FEED"
-          prova "3 bot senza Accept"         -A "Mozilla/5.0 (compatible; EurekaSchoolTool/1.0; lettore RSS)" "$FEED"
-          prova "4 Accept senza bot"         -H "Accept: application/rss+xml, application/xml;q=0.9, */*;q=0.8" "$FEED"
-          prova "5 come Chrome"              -A "$CHROME" -H "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" -H "Accept-Language: it-IT,it;q=0.9" "$FEED"
-          prova "6 Chrome Accept generico"   -A "$CHROME" -H "Accept: */*" "$FEED"
-          prova "7 Python urllib"            -A "Python-urllib/3.12" -H "Accept-Encoding: identity" "$FEED"
-          prova "8 home con Chrome"          -A "$CHROME" "$SITO/"
-          prova "9 pagina circolari Chrome"  -A "$CHROME" "$BASE/"
-          prova "10 feed generale Chrome"    -A "$CHROME" "$SITO/feed/"
-          prova "11 feed via query Chrome"   -A "$CHROME" "$SITO/?post_type=circolare&feed=rss2"
+          prova "3 Python urllib"            -A "Python-urllib/3.12" -H "Accept-Encoding: identity" "$FEED"
+          prova "4 come Chrome"              -A "$CHROME" -H "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" "$FEED"
+          prova "5 feed senza barra finale"  -A "$CHROME" "${FEED%/}"
+          prova "6 senza www"                -A "$CHROME" "$(echo "$FEED" | sed 's#://www\.#://#')"
+          prova "7 pagina circolari"         -A "$CHROME" "$BASE/"
+          prova "8 feed via query"           -A "$CHROME" "$SITO/?post_type=circolare&feed=rss2"
