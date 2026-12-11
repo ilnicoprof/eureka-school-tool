@@ -9,7 +9,15 @@ import {
   proponi, conferma, annullaGiornata, riepilogoMese, normalizzaDati,
   giornataVuota, giornoDaData, nuovoDocente, impostazioniPredefinite,
 } from "../../web/sostituzioni/logica.js";
-import { datiEsempio } from "../../web/sostituzioni/esempio.js";
+import { datiEsempio as esempioCompleto } from "../../web/sostituzioni/esempio.js";
+
+// Nei test l'opzione "entra un'ora prima" è spenta, salvo dove la si prova:
+// così ogni scenario resta centrato su ciò che verifica.
+function datiEsempio() {
+  const dati = esempioCompleto();
+  dati.impostazioni.presenza.prima = false;
+  return dati;
+}
 
 const VENERDI = "2026-12-11";
 const SABATO = "2026-12-12";
@@ -233,6 +241,7 @@ test("nuovo docente con identificativo libero", () => {
 function datiBase() {
   const dati = datiEsempio();
   dati.impostazioni = impostazioniPredefinite();
+  dati.impostazioni.presenza.prima = false;
   return dati;
 }
 const residui = (dati, valori) => {
@@ -257,7 +266,7 @@ test("a parità di ore da recuperare passa chi è a disposizione", () => {
   const terza = r.ore.find((o) => o.ora === 3);
   assert.equal(terza.scelto.nome, "S. T.");
   assert.equal(terza.scelto.tipo, "recupero");
-  assert.match(terza.scelto.motivo, /a disposizione, 2 ore da recuperare/);
+  assert.match(terza.scelto.motivo, /2 ore da recuperare, a disposizione/);
 
   // Con più ore da recuperare, invece, L. B. passa davanti.
   residui(dati, { d6: 2 });
@@ -283,7 +292,7 @@ test("prima chi ha più ore da recuperare, poi chi è già a scuola", () => {
   r = proponi(dati, g);
   assert.equal(r.ore[0].scelto.nome, "M. R.");
 
-  // Senza "si ferma un'ora in più" A. C. non è proponibile.
+  // Senza "deve fermarsi un'ora in più" A. C. non è proponibile.
   dati.impostazioni.presenza.dopo = false;
   r = proponi(dati, g);
   assert.deepEqual(r.ore[0].candidati.map((c) => c.nome), ["M. R."]);
@@ -294,17 +303,35 @@ test("prima chi ha più ore da recuperare, poi chi è già a scuola", () => {
   assert.equal(r.ore[0].scelto, null);
 });
 
-test("entrare un'ora prima solo se attivato, e va avvisato", () => {
+test("chi deve entrare prima è sempre in fondo e va avvisato", () => {
   const dati = datiBase();
-  // M. R. assente alla 1ª: F. P. (1 ora da recuperare) inizia alla 2ª.
-  residui(dati, { d7: 0 }); // E. M., che pure inizia alla 2ª, fuori gioco
-  const g = giornata([{ docente: "d1", ore: [1] }]);
-  assert.equal(proponi(dati, g).ore[0].scelto, null);
-
   dati.impostazioni.presenza.prima = true;
+  residui(dati, { d7: 0 }); // E. M., che pure inizia alla 2ª, fuori gioco
+  // M. R. assente alla 1ª: F. P. (1 ora da recuperare) inizia alla 2ª.
+  const g = giornata([{ docente: "d1", ore: [1] }]);
   const scelto = proponi(dati, g).ore[0].scelto;
   assert.equal(scelto.nome, "F. P.");
-  assert.match(scelto.motivo, /entra un'ora prima: va avvisato/);
+  assert.match(scelto.motivo, /deve entrare un'ora prima: da avvisare/);
+  assert.deepEqual(scelto.etichette.map((e) => e.genere), ["titolo", "prima", "info"]);
+
+  // Con l'opzione spenta non compare.
+  dati.impostazioni.presenza.prima = false;
+  assert.equal(proponi(dati, g).ore[0].scelto, null);
+});
+
+test("chi deve entrare prima resta dietro anche con più ore da recuperare", () => {
+  const dati = datiBase();
+  dati.impostazioni.presenza.prima = true;
+  residui(dati, { d1: 1, d4: 0, d5: 5 });
+  // L. B. assente alla 4ª (1A): M. R. è in ora buca con 1 ora da recuperare,
+  // F. P. ne ha 5 ma quel giorno inizierebbe alla 5ª.
+  dati.docenti.find((d) => d.id === "d5").orario.ven = ["", "", "", "", "2A", ""];
+  const g = giornata([{ docente: "d2", ore: [4] }]);
+  const r = proponi(dati, g);
+  assert.deepEqual(r.ore[0].candidati.map((c) => [c.nome, c.presenza]), [
+    ["M. R.", "scuola"], ["F. P.", "prima"],
+  ]);
+  assert.equal(r.ore[0].scelto.nome, "M. R.");
 });
 
 test("sostegno: mai, solo con ore da recuperare, come gli altri", () => {

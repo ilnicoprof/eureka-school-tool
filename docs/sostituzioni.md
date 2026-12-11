@@ -46,9 +46,17 @@ Per vedere come funziona prima di inserire i dati veri: *Carica dati di esempio*
 2. Se una classe è fuori sede, la si scrive in *Uscite didattiche e alunni assenti*.
    Chi accompagna va segnato tra gli assenti. Lì si segnano anche i docenti di
    sostegno che oggi hanno l'alunno assente.
-3. Per ogni ora scoperta compare il sostituto proposto, con il motivo e le
-   alternative. Si può cambiare dal menu a tendina, e il resto della proposta si
-   adegua. Si può anche lasciare un'ora scoperta di proposito.
+3. Per ogni ora scoperta compare la **classifica dei candidati**: il primo è la
+   proposta, gli altri seguono in ordine. Accanto a ciascuno ci sono le
+   motivazioni in etichette colorate:
+   - verde, perché può sostituire: "2 ore da recuperare", "a disposizione", "ore eccedenti";
+   - blu, è già a scuola: "ora buca";
+   - giallo, va trattenuto: "deve fermarsi un'ora in più";
+   - rosso, va avvisato: "deve entrare un'ora prima: da avvisare";
+   - grigio, continuità ed equità: "insegna in 2B", "1 sostituzione nel mese".
+
+   Per scegliere un altro candidato basta un clic sulla sua riga, e le ore
+   successive si ricalcolano. Si può anche lasciare un'ora scoperta di proposito.
 4. **Conferma**: le sostituzioni vanno nello storico e a chi ha recuperato viene
    scalata un'ora. Se a metà mattina arriva un'altra assenza, la si aggiunge e si
    conferma di nuovo: le ore già confermate restano com'erano.
@@ -74,8 +82,9 @@ Tra gli altri, chi ha almeno uno dei *titoli* spuntati:
 
 - in ora buca, cioè con lezione prima e dopo: è già a scuola (attivo di base);
 - ha appena finito e si può fermare un'ora in più (attivo di base);
-- entrerebbe un'ora prima del suo orario: **spento di base**, perché va avvisato,
-  di solito il giorno prima. Se lo si attiva, la proposta lo segnala con "va avvisato".
+- entrerebbe un'ora prima del suo orario: compare **sempre in fondo alla lista**,
+  anche se ha più ore da recuperare, ed è proposto solo se non c'è nessun altro,
+  perché va avvisato (di solito il giorno prima). Si può anche escludere del tutto.
 
 Chi in quell'ora non è a scuola (giorno libero, ore lontane dal suo orario) non si
 propone mai.

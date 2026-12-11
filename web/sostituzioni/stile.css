@@ -112,10 +112,27 @@ button.ora.attiva { background: var(--primario); color: #fff; border-color: var(
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--bordo); vertical-align: middle; }
 th { font-size: .85rem; color: var(--tenue); font-weight: 600; }
-.proposta select { min-width: 12rem; }
-.proposta .motivo { font-size: .9rem; }
-.proposta tr.scoperta td { background: #fff6e5; }
-.proposta tr.confermata td { background: #f1f8f4; }
+.ore-scoperte { display: grid; gap: .8rem; }
+.ora-scoperta { border: 1px solid var(--bordo); border-radius: 8px; padding: .7rem .9rem; }
+.ora-scoperta.scoperta { background: #fffaf0; border-color: #f0d9a8; }
+.ora-scoperta.confermata { background: #f1f8f4; border-color: #b9dcc6; }
+.ora-scoperta .intestazione { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; }
+.ora-scoperta h3 { margin: 0; font-size: 1.05rem; }
+.ora-scoperta .esito { margin-left: auto; }
+.candidati { margin: .6rem 0 .2rem; padding-left: 1.8rem; }
+.candidati li { margin: .15rem 0; border-radius: 6px; }
+.candidati li.scelto { background: var(--evidenza); }
+.candidati label, .lascia { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; padding: .3rem .4rem; cursor: pointer; }
+.candidati .nome { font-weight: 600; min-width: 4.5rem; }
+.candidati .etichette { display: flex; flex-wrap: wrap; gap: .25rem; }
+.lascia { color: var(--tenue); font-size: .9rem; margin-left: 1.4rem; }
+.et { display: inline-block; font-size: .8rem; padding: .05rem .5rem; border-radius: 99px; border: 1px solid transparent; }
+.et-titolo { background: #e3f3e8; color: #17603a; border-color: #b9dcc6; }
+.et-scuola { background: #e6effc; color: #174a96; border-color: #c3d6f4; }
+.et-dopo { background: #fff3d6; color: #7a4a00; border-color: #f0d9a8; }
+.et-prima { background: #fde4e1; color: #9b231b; border-color: #f2bdb7; font-weight: 600; }
+.et-info { background: #f1f2f5; color: var(--tenue); }
+.legenda { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .8rem; }
 .elenco tr.aperto td { background: var(--evidenza); }
 .residui { white-space: nowrap; }
 .residui span { display: inline-block; min-width: 1.6rem; text-align: center; font-weight: 600; }

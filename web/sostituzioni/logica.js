@@ -80,7 +80,9 @@ export function impostazioniPredefinite() {
     presenza: {
       buca: true,   // ha lezione prima e dopo: è già a scuola
       dopo: true,   // ha appena finito: si ferma un'ora in più
-      prima: false, // entrerebbe un'ora prima: va avvisato, di solito il giorno prima
+      // Entrerebbe un'ora prima: va avvisato, di solito il giorno prima. Compare
+      // sempre in fondo alla lista ed è proposto solo se non c'è nessun altro.
+      prima: true,
     },
     // Docenti di sostegno: "mai", "residui" (solo con ore da recuperare), "come-altri".
     sostegno: "residui",
@@ -378,11 +380,11 @@ function candidati(dati, giorno, scoperta, stato) {
       } else if (prima.includes(ora - 1) && !dopo.length) {
         if (!imp.presenza.dopo) continue;
         presenza = "dopo";
-        nota = "si ferma un'ora in più";
+        nota = "deve fermarsi un'ora in più";
       } else if (dopo.includes(ora + 1) && !prima.length) {
         if (!imp.presenza.prima) continue;
         presenza = "prima";
-        nota = "entra un'ora prima: va avvisato";
+        nota = "deve entrare un'ora prima: da avvisare";
       } else {
         continue; // in quell'ora non è a scuola
       }
@@ -406,11 +408,14 @@ function candidati(dati, giorno, scoperta, stato) {
       stessaDisciplina: stessoTesto(c.disciplina, assente.disciplina),
       sostituzioniMese: stato.nelMese.get(c.id) || 0,
     };
-    info.motivo = motivo(info, classe);
+    info.etichette = etichette(info, classe);
+    info.motivo = info.etichette.map((e) => e.testo).join(", ");
     elenco.push(info);
   }
 
-  const criteri = imp.criteri.map((k) => CRITERI[k].chiave);
+  // Chi dovrebbe entrare prima sta sempre in fondo: sul momento non lo si può
+  // avvisare, quindi lo si propone solo se non c'è nessun altro.
+  const criteri = [(c) => (c.presenza === "prima" ? 1 : 0), ...imp.criteri.map((k) => CRITERI[k].chiave)];
   elenco.sort((a, b) => {
     for (const chiave of criteri) {
       const d = chiave(a) - chiave(b);
@@ -421,16 +426,20 @@ function candidati(dati, giorno, scoperta, stato) {
   return elenco;
 }
 
-function motivo(c, classe) {
-  const parti = [];
-  if (c.disposizione) parti.push("a disposizione");
-  if (c.tipo === "eccedente") parti.push("ore eccedenti");
-  if (c.residui > 0) parti.push(c.residui === 1 ? "1 ora da recuperare" : `${c.residui} ore da recuperare`);
-  if (c.nota) parti.push(c.nota);
-  if (c.stessaClasse) parti.push(`insegna in ${classe}`);
-  else if (c.stessaDisciplina) parti.push("stessa disciplina");
-  parti.push(c.sostituzioniMese === 1 ? "1 sostituzione nel mese" : `${c.sostituzioniMese} sostituzioni nel mese`);
-  return parti.join(", ");
+// Le motivazioni di un candidato, una per etichetta. Il genere serve alla pagina
+// per colorarle: "titolo" (perché può sostituire), "scuola" (è già a scuola),
+// "dopo" e "prima" (va trattenuto o avvisato), "info" (continuità ed equità).
+function etichette(c, classe) {
+  const e = [];
+  const aggiungi = (testo, genere) => e.push({ testo, genere });
+  if (c.residui > 0) aggiungi(c.residui === 1 ? "1 ora da recuperare" : `${c.residui} ore da recuperare`, "titolo");
+  if (c.disposizione) aggiungi("a disposizione", "titolo");
+  if (c.tipo === "eccedente") aggiungi("ore eccedenti", "titolo");
+  if (c.nota) aggiungi(c.nota, c.presenza === "scuola" ? "scuola" : c.presenza);
+  if (c.stessaClasse) aggiungi(`insegna in ${classe}`, "info");
+  else if (c.stessaDisciplina) aggiungi("stessa disciplina", "info");
+  aggiungi(c.sostituzioniMese === 1 ? "1 sostituzione nel mese" : `${c.sostituzioniMese} sostituzioni nel mese`, "info");
+  return e;
 }
 
 // ---------------------------------------------------------------------------

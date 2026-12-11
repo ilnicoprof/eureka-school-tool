@@ -125,8 +125,10 @@ Le opzioni sono di tre tipi, più l'ordine di priorità:
   disposizione, recupero ed eccedenti: un'ora a disposizione non scala i residui,
   a meno che la disposizione non sia tra i titoli attivi.
 - **Presenza**: chi è già a scuola (ora buca) è distinto da chi dovrebbe fermarsi
-  un'ora in più o entrare un'ora prima. Entrare prima è spento di base, perché la
-  mattina stessa non si fa in tempo ad avvisare.
+  un'ora in più o entrare un'ora prima. Chi dovrebbe entrare prima sta sempre in
+  fondo alla lista, qualunque sia l'ordine dei criteri, ed è proposto solo se non
+  c'è nessun altro: la mattina stessa di solito non si fa in tempo ad avvisarlo,
+  ma è utile vedere che esiste.
 - **Sostegno**: di base solo con ore da recuperare e se in quell'ora non è in classe.
   Spostare un docente di sostegno dal suo alunno ha implicazioni delicate.
 - **Tetto giornaliero** (2 di base): evita di caricare sempre le stesse persone,
@@ -137,6 +139,10 @@ di più: i residui vanno restituiti entro tempi stretti, e chi ne ha accumulati 
 più ha la precedenza. "Già a scuola" viene subito dopo e decide a parità di
 residui. Chi preferisce non trattenere nessuno se c'è un collega già presente può
 spostarlo in cima, o togliere l'opzione "si ferma un'ora in più".
+
+La pagina mostra per ogni ora la classifica completa dei candidati, non solo il
+primo, ognuno con le motivazioni in etichette colorate: chi decide vede subito
+perché uno precede l'altro e chi andrebbe trattenuto o avvisato.
 
 Le ore sono trattate in ordine: chi copre la 2ª ora ha una sostituzione in più e
 un'ora di recupero in meno quando si valuta la 3ª. Una scelta cambiata a mano

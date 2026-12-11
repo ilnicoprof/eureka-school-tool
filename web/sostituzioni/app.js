@@ -210,30 +210,52 @@ function rigaAssente(a, giorno) {
   </li>`;
 }
 
+const CANDIDATI_IN_VISTA = 5;
+
 function tabellaProposta(risultato) {
-  const righe = risultato.ore.map((o) => {
-    if (o.confermata) {
-      return `<tr class="confermata">
-        <td>${o.ora}ª</td><td>${esc(o.classe)}</td><td>${esc(o.nomeAssente)}</td>
-        <td><b>${esc(o.scelto.nome)}</b> <span class="etichetta">confermata</span></td>
-        <td>${esc(TIPI[o.scelto.tipo] || "")}</td><td></td></tr>`;
-    }
-    const scelto = o.scelto?.id ?? "";
-    const opzioni = o.candidati.map((c) =>
-      `<option value="${esc(c.id)}" ${c.id === scelto ? "selected" : ""}>${esc(c.nome)} · ${esc(TIPI[c.tipo])}</option>`);
-    opzioni.push(`<option value="" ${scelto === "" ? "selected" : ""}>— lascia scoperta —</option>`);
-    const alternative = o.candidati.filter((c) => c.id !== scelto).slice(0, 3).map((c) => esc(c.nome)).join(", ");
-    return `<tr class="${o.scelto ? "" : "scoperta"}">
-      <td>${o.ora}ª</td><td>${esc(o.classe)}</td><td>${esc(o.nomeAssente)}</td>
-      <td><select data-cambia="scelta" data-chiave="${esc(o.chiave)}"
-        aria-label="Sostituto per la ${o.ora}ª ora in ${esc(o.classe)}">${opzioni.join("")}</select></td>
-      <td class="motivo">${o.scelto ? esc(o.scelto.motivo) : o.candidati.length ? "lasciata scoperta" : "nessun docente disponibile"}</td>
-      <td class="nota">${alternative || "—"}</td>
-    </tr>`;
-  });
-  return `<div class="tabella-scorre"><table class="proposta">
-    <thead><tr><th>Ora</th><th>Classe</th><th>Assente</th><th>Sostituto</th><th>Perché</th><th>Alternative</th></tr></thead>
-    <tbody>${righe.join("")}</tbody></table></div>`;
+  return `<div class="ore-scoperte">${risultato.ore.map(oraScoperta).join("")}</div>
+    <p class="nota legenda">
+      <span class="et et-titolo">perché può sostituire</span>
+      <span class="et et-scuola">già a scuola</span>
+      <span class="et et-dopo">deve fermarsi</span>
+      <span class="et et-prima">deve entrare prima</span>
+      <span class="et et-info">continuità ed equità</span>
+    </p>`;
+}
+
+function oraScoperta(o) {
+  const titolo = `<h3>${o.ora}ª ora · ${esc(o.classe)}</h3>
+    <span class="nota">assente: ${esc(o.nomeAssente)}</span>`;
+  if (o.confermata) {
+    return `<div class="ora-scoperta confermata"><div class="intestazione">${titolo}
+      <span class="esito">✓ ${esc(o.scelto.nome)} · ${esc(TIPI[o.scelto.tipo] || "")}</span></div></div>`;
+  }
+  const scelto = o.scelto?.id ?? "";
+  const nome = `scelta-${o.chiave}`;
+  const voce = (c) => `<li class="${c.id === scelto ? "scelto" : ""}">
+    <label>
+      <input type="radio" name="${esc(nome)}" value="${esc(c.id)}" ${c.id === scelto ? "checked" : ""}
+        data-cambia="scelta" data-chiave="${esc(o.chiave)}">
+      <span class="nome">${esc(c.nome)}</span>
+      <span class="etichette">${c.etichette.map((e) => `<span class="et et-${e.genere}">${esc(e.testo)}</span>`).join("")}</span>
+    </label>
+  </li>`;
+  const primi = o.candidati.slice(0, CANDIDATI_IN_VISTA);
+  const altri = o.candidati.slice(CANDIDATI_IN_VISTA);
+  const esito = o.scelto ? `proposta: <b>${esc(o.scelto.nome)}</b>`
+    : o.candidati.length ? "lasciata scoperta" : "nessun docente disponibile";
+  return `<div class="ora-scoperta ${o.scelto ? "" : "scoperta"}">
+    <div class="intestazione">${titolo}<span class="esito">${esito}</span></div>
+    ${o.candidati.length ? `
+      <ol class="candidati">${primi.map(voce).join("")}</ol>
+      ${altri.length ? `<details ${altri.some((c) => c.id === scelto) ? "open" : ""}>
+        <summary>altri ${altri.length} candidati</summary>
+        <ol class="candidati" start="${CANDIDATI_IN_VISTA + 1}">${altri.map(voce).join("")}</ol>
+      </details>` : ""}
+      <label class="lascia"><input type="radio" name="${esc(nome)}" value="" ${scelto === "" ? "checked" : ""}
+        data-cambia="scelta" data-chiave="${esc(o.chiave)}"> lascia scoperta</label>`
+      : `<p class="nota">Nessuno può sostituire secondo le regole impostate.</p>`}
+  </div>`;
 }
 
 function stampa() {
@@ -401,7 +423,7 @@ function disegnaImpostazioni() {
         <p class="nota">Chi è a disposizione è sempre a scuola. Per gli altri:</p>
         ${spunta("presenza", "buca", "È già a scuola: ha lezione prima e dopo (ora buca)")}
         ${spunta("presenza", "dopo", "Ha appena finito le sue ore e si può fermare un'ora in più")}
-        ${spunta("presenza", "prima", "Entrerebbe un'ora prima del suo orario (va avvisato, di solito il giorno prima)")}
+        ${spunta("presenza", "prima", "Entrerebbe un'ora prima del suo orario: compare in fondo alla lista ed è proposto solo se non c'è nessun altro, perché va avvisato")}
       </fieldset>
       <label class="campo">Docenti di sostegno
         <select data-cambia="imp-sostegno">
