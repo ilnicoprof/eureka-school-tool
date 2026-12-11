@@ -20,19 +20,21 @@ la pagina: non vengono inviati a nessun server. Per ritrovarli altrove,
    settimana, le ore al giorno, gli intervalli e, in *Anno scolastico*, i dati
    dell'anno, che si prendono dal calendario scolastico della regione e dalle
    delibere del Consiglio d'istituto. Si compilano in tre passi:
-   1. **Giorni di sospensione**, voce per voce: vacanze di Natale e di Pasqua, santo
-      patrono, ponti, elezioni… (le voci si rinominano, si tolgono, se ne
-      aggiungono). Si contano solo i giorni in cui ci sarebbe stata lezione: le feste
-      nazionali (Natale, Santo Stefano, Capodanno, Epifania, Pasquetta…) si tolgono
-      già da sole.
+   1. **Sospensioni delle lezioni**, voce per voce: vacanze di Natale e di Pasqua,
+      santo patrono, ponti, elezioni… (le voci si rinominano, si tolgono, se ne
+      aggiungono). Per ognuna si scrivono le date *Dal* e *Al* (per un giorno solo
+      basta *Dal*): la pagina conta da sola i giorni di lezione saltati, senza
+      domeniche, sabati con la settimana corta, feste nazionali e giorni fuori dal
+      periodo, e dice quali sono (per esempio *8: 2 lun, 2 mar, 2 mer, 2 gio*).
    2. **Periodo del conteggio** (*Dal… Al…*): di solito dal giorno in cui parte
       l'orario definitivo, che non è il primo giorno di scuola, fino all'ultimo
       giorno di lezione. La pagina conta i giorni feriali tra le due date: da lunedì a
       venerdì (o a sabato), tolte le feste nazionali.
    3. **Giorni di lezione**: il riquadro in fondo fa *feriali − sospensioni = giorni
-      di lezione*, li divide per i giorni di lezione della settimana (156 giorni con la
-      settimana corta sono 31,2 settimane) e mostra le ore da recuperare che ne
-      vengono. Si aggiorna mentre scrivi i giorni di sospensione.
+      di lezione*, in tutto e giorno per giorno (quanti lunedì, quanti martedì…), e
+      mostra le ore da recuperare che ne vengono. Il conto tiene conto del giorno
+      saltato: un lunedì di vacanza toglie il residuo del lunedì, un venerdì quello
+      del venerdì.
 
    A settembre, *Inizia un nuovo anno scolastico*: l'orario resta, recuperi e giorni
    dell'anno si azzerano (prima conviene esportare un backup).

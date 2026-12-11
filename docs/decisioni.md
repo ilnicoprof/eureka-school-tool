@@ -285,13 +285,24 @@ Erano troppi, e il primo chiedeva un numero di giorni previsti che non coincidev
 con il periodo dell'orario definitivo. Ora il modo è uno solo, nell'ordine in cui
 si compila: i giorni di sospensione voce per voce, le due date del periodo (la
 pagina conta i giorni feriali tra le due, tolte le feste nazionali), e in fondo un
-riquadro con i giorni di lezione e le ore da recuperare, che si aggiorna mentre si
-scrive.
+riquadro con i giorni di lezione e le ore da recuperare.
 
 Le feste nazionali si tolgono da sole perché sono uguali in tutta Italia; vacanze,
 patrono e ponti cambiano da regione a regione e da scuola a scuola, quindi restano
 tra le voci. Dai backup vecchi si tengono le voci e le date; i giorni previsti e il
 modo di contare si perdono.
+
+## Residui: le sospensioni sono date, e conta il giorno saltato
+
+Scrivere a mano «8 giorni» per le vacanze di Natale portava a errori (si contavano
+anche Natale e Capodanno, già tolti come feste) e trattava tutti i giorni allo
+stesso modo. Ora ogni sospensione è un intervallo di date: la pagina conta i giorni
+di lezione che fa saltare davvero (nel periodo, nei giorni di lezione della
+settimana, senza feste nazionali, una volta sola se due voci si sovrappongono) e li
+divide per giorno della settimana. Il residuo dell'anno è la somma, giorno per
+giorno, di *residuo di quel giorno × quante volte c'è davvero lezione*: con un
+orario sbilanciato un lunedì di vacanza pesa più di un venerdì. Le settimane
+equivalenti non servono più. Dai backup vecchi le voci tornano senza date.
 
 ## Residui: si parte dalle impostazioni e da un periodo
 

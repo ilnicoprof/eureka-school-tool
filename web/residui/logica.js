@@ -19,7 +19,8 @@
 //       intervalli: [2, 4],            // dopo quali ore c'è un intervallo
 //       durateIntervalli: [10, 10],    // quanto dura ciascun intervallo
 //       anno: "2026/27",
-//       voci: [{ voce: "Vacanze di Natale", giorni: 10 }, ...],  // giorni di sospensione
+//       voci: [{ voce: "Vacanze di Natale", dal: "2026-12-23", al: "2027-01-06" }, ...],
+//                                      // sospensioni: un giorno (al vuoto) o un intervallo
 //       inizio: "2026-10-05", fine: "2027-06-08",  // periodo del conteggio: di solito
 //                                      // dall'orario definitivo all'ultimo giorno di lezione
 //     },
@@ -89,8 +90,8 @@ export function impostazioniPredefinite() {
     // scolastico regionale e le delibere del Consiglio d'istituto.
     anno: annoScolasticoDi(oggi()),
     // L'anno si conta così: giorni feriali tra inizio e fine (tolte le feste
-    // nazionali) meno i giorni di sospensione, voce per voce.
-    voci: VOCI_PREDEFINITE.map((voce) => ({ voce, giorni: 0 })),
+    // nazionali) meno quelli che cadono nelle sospensioni, giorno per giorno.
+    voci: VOCI_PREDEFINITE.map((voce) => ({ voce, dal: "", al: "" })),
     inizio: "",
     fine: "",
   };
@@ -252,17 +253,25 @@ export function festeNazionali(anno) {
 
 const CODICI = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
 
+const DATA = /^\d{4}-\d{2}-\d{2}$/;
+
+// Feste nazionali tra due anni solari compresi.
+function festeTra(daAnno, aAnno) {
+  const feste = {};
+  for (let a = daAnno; a <= aAnno; a++) Object.assign(feste, festeNazionali(a));
+  return feste;
+}
+
 // Giorni feriali di lezione tra inizio e fine compresi: solo i giorni della
 // settimana in cui c'è lezione, tolte le feste nazionali.
 //   { giorni: 171, conteggio: { lun: 34, ... }, feste: [{ data, nome }], valido }
 // Senza date valide (o con la fine prima dell'inizio) non è valido.
 export function giorniFeriali(impostazioni) {
   const { inizio, fine } = impostazioni;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(inizio ?? "") || !/^\d{4}-\d{2}-\d{2}$/.test(fine ?? "") || fine < inizio) {
+  if (!DATA.test(inizio ?? "") || !DATA.test(fine ?? "") || fine < inizio) {
     return { giorni: 0, conteggio: {}, feste: [], valido: false };
   }
-  const feste = {};
-  for (let a = Number(inizio.slice(0, 4)); a <= Number(fine.slice(0, 4)); a++) Object.assign(feste, festeNazionali(a));
+  const feste = festeTra(Number(inizio.slice(0, 4)), Number(fine.slice(0, 4)));
   const conteggio = Object.fromEntries(impostazioni.giorni.map((g) => [g, 0]));
   const tolte = [];
   for (let d = dataUTC(inizio); isoDa(d) <= fine; d.setUTCDate(d.getUTCDate() + 1)) {
@@ -276,22 +285,61 @@ export function giorniFeriali(impostazioni) {
   return { giorni, conteggio, feste: tolte, valido: true };
 }
 
+// I giorni di lezione che ogni sospensione fa saltare davvero: solo quelli
+// dentro il periodo del conteggio, nei giorni della settimana di lezione e che
+// non sono già feste nazionali. Un giorno coperto da due voci conta una volta
+// sola, per la prima.
+//   [{ giorni: 8, conteggio: { lun: 2, ... }, stato: "ok" | "vuota" | "errore" | "fuori" }]
+export function giorniSospesi(impostazioni) {
+  const { inizio, fine } = impostazioni;
+  const periodo = DATA.test(inizio ?? "") && DATA.test(fine ?? "") && inizio <= fine;
+  const visti = new Set();
+  let feste = {};
+  if (periodo) feste = festeTra(Number(inizio.slice(0, 4)), Number(fine.slice(0, 4)));
+  return impostazioni.voci.map((v) => {
+    const conteggio = Object.fromEntries(impostazioni.giorni.map((g) => [g, 0]));
+    const dal = v.dal ?? "";
+    const al = v.al || dal;
+    if (!dal) return { giorni: 0, conteggio, stato: "vuota" };
+    if (!DATA.test(dal) || !DATA.test(al) || al < dal) return { giorni: 0, conteggio, stato: "errore" };
+    if (!periodo || al < inizio || dal > fine) return { giorni: 0, conteggio, stato: "fuori" };
+    const da = dal < inizio ? inizio : dal;
+    const a = al > fine ? fine : al;
+    let giorni = 0;
+    for (let d = dataUTC(da); isoDa(d) <= a; d.setUTCDate(d.getUTCDate() + 1)) {
+      const codice = CODICI[d.getUTCDay()];
+      const iso = isoDa(d);
+      if (!(codice in conteggio) || feste[iso] || visti.has(iso)) continue;
+      visti.add(iso);
+      conteggio[codice] += 1;
+      giorni += 1;
+    }
+    return { giorni, conteggio, stato: "ok" };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // L'anno
 
-// Giorni di lezione effettivi nel periodo del conteggio:
-//   { feriali, feste, tolti, effettivi, settimane, date, valido }
+// Giorni di lezione effettivi nel periodo del conteggio, in tutto e per giorno
+// della settimana:
+//   { feriali, feste, sospesi, tolti, effettivi,
+//     perGiorno: { lun: { feriali, tolti, effettivi }, ... }, date, valido }
 // feriali sono i giorni di lezione tra le due date (feste nazionali escluse),
-// tolti i giorni di sospensione delle voci. "settimane" sono le settimane
-// equivalenti: giorni effettivi diviso i giorni di lezione della settimana
-// (168 giorni con la settimana corta = 33,6 settimane).
+// tolti quelli che cadono nelle sospensioni (sospesi: il dettaglio per voce).
 export function giorniEffettivi(impostazioni) {
   const f = giorniFeriali(impostazioni);
-  const tolti = impostazioni.voci.reduce((s, v) => s + Math.max(0, Number(v.giorni) || 0), 0);
-  const effettivi = Math.max(0, f.giorni - tolti);
+  const sospesi = giorniSospesi(impostazioni);
+  const perGiorno = {};
+  for (const g of impostazioni.giorni) {
+    const feriali = f.conteggio[g] ?? 0;
+    const tolti = sospesi.reduce((s, x) => s + x.conteggio[g], 0);
+    perGiorno[g] = { feriali, tolti, effettivi: Math.max(0, feriali - tolti) };
+  }
+  const tolti = sospesi.reduce((s, x) => s + x.giorni, 0);
+  const effettivi = Object.values(perGiorno).reduce((s, x) => s + x.effettivi, 0);
   return {
-    feriali: f.giorni, feste: f.feste, tolti, effettivi,
-    settimane: effettivi / impostazioni.giorni.length,
+    feriali: f.giorni, feste: f.feste, sospesi, tolti, effettivi, perGiorno,
     date: f.valido,
     valido: effettivi > 0,
   };
@@ -303,8 +351,9 @@ export function giorniEffettivi(impostazioni) {
 //     righe: [{ giorno, ore, intervalli, minutiGiorno, volte, minuti }],
 //     totale, recuperati, saldo, valido, giorni
 //   }
-// "volte" è quante volte quel giorno si ripete nell'anno: le settimane
-// equivalenti, anche con la virgola. Il totale si arrotonda al minuto solo alla fine.
+// "volte" è quante volte quel giorno della settimana c'è davvero lezione nel
+// periodo: 31 lunedì, 33 martedì... Un lunedì di vacanza toglie il residuo
+// del lunedì, un martedì quello del martedì.
 export function calcola(dati) {
   const imp = dati.impostazioni;
   return calcolaOrario(imp, dati.orario, dati.recuperi, dati.intervalli);
@@ -317,10 +366,10 @@ export function calcolaOrario(imp, orario, recuperi = [], sorveglianze = {}) {
   const giorni = giorniEffettivi(imp);
   const righe = imp.giorni.map((g) => {
     const { ore, intervalli, minuti } = sett.giorni[g];
-    const volte = giorni.settimane;
+    const volte = giorni.perGiorno[g].effettivi;
     return { giorno: g, ore, intervalli, minutiGiorno: minuti, volte, minuti: minuti * volte };
   });
-  const totale = Math.round(righe.reduce((s, r) => s + r.minuti, 0));
+  const totale = righe.reduce((s, r) => s + r.minuti, 0);
   const recuperati = recuperi.reduce((s, r) => s + r.minuti, 0);
   return {
     settimana: sett,
@@ -364,13 +413,13 @@ export function registraRecupero(dati, { data, minuti, causale }) {
 }
 
 // Nuovo anno scolastico: l'orario resta (si corregge a mano se cambia), i
-// recuperi e i dati dell'anno si azzerano. Le voci di sospensione restano con
-// 0 giorni, perché di solito si ripetono.
+// recuperi e i dati dell'anno si azzerano. Le voci di sospensione restano senza
+// date, perché di solito si ripetono ma cadono in giorni diversi.
 export function nuovoAnno(dati, data = oggi()) {
   const imp = dati.impostazioni;
   const [a] = imp.anno.match(/^\d{4}/) ?? [];
   imp.anno = a ? `${Number(a) + 1}/${String(Number(a) + 2).slice(2)}` : annoScolasticoDi(data);
-  imp.voci = imp.voci.map((v) => ({ voce: v.voce, giorni: 0 }));
+  imp.voci = imp.voci.map((v) => ({ voce: v.voce, dal: "", al: "" }));
   imp.inizio = "";
   imp.fine = "";
   dati.recuperi = [];
@@ -461,7 +510,9 @@ export function normalizzaDati(grezzi) {
   imp.voci = Array.isArray(g.voci)
     ? g.voci.filter((v) => v && typeof v === "object").slice(0, 30).map((v) => ({
       voce: String(v.voce ?? "").slice(0, 80),
-      giorni: Math.max(0, Math.min(366, Math.round(Number(v.giorni)) || 0)),
+      // Le voci vecchie avevano solo il numero di giorni: restano senza date.
+      dal: DATA.test(v.dal ?? "") ? v.dal : "",
+      al: DATA.test(v.al ?? "") ? v.al : "",
     }))
     : base.voci;
   imp.inizio = /^\d{4}-\d{2}-\d{2}$/.test(g.inizio ?? "") ? g.inizio : "";
@@ -610,7 +661,11 @@ export function datiEsempio() {
   const a = Number(imp.anno.slice(0, 4));
   imp.inizio = `${a}-10-05`;
   imp.fine = `${a + 1}-06-08`;
-  for (const [k, giorni] of [[0, 8], [1, 4], [2, 1], [3, 2]]) imp.voci[k].giorni = giorni;
+  const p = dataUTC(pasqua(a + 1));
+  const pasquaPiu = (n) => { const d = new Date(p); d.setUTCDate(d.getUTCDate() + n); return isoDa(d); };
+  Object.assign(imp.voci[0], { dal: `${a}-12-23`, al: `${a + 1}-01-06` });
+  Object.assign(imp.voci[1], { dal: pasquaPiu(-3), al: pasquaPiu(2) });
+  Object.assign(imp.voci[2], { dal: `${a}-12-07`, al: "" });
   // Le ore del mattino; mensa e pomeriggio restano vuoti.
   const riga = (...celle) => [...celle, ...Array(dati.impostazioni.oreGiorno - celle.length).fill("")];
   dati.orario.lun = riga("1A", "1A", "2B", "", "3C", "3C");
