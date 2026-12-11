@@ -1,0 +1,62 @@
+name: Circolari
+
+on:
+  schedule:
+    # Ogni 5 minuti. GitHub non è puntuale: il ritardo reale può essere maggiore.
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Prova a secco (non invia e non salva)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: circolari
+  cancel-in-progress: false
+
+jobs:
+  controlla:
+    # Finché la scuola non ha configurato l'indirizzo, le esecuzioni programmate
+    # si saltano in silenzio (niente mail di errore ogni 5 minuti).
+    # Lanciato a mano invece parte e spiega cosa manca.
+    if: vars.CIRCOLARI_FEED_URL != '' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Controlla il feed e notifica
+        env:
+          CIRCOLARI_FEED_URL: ${{ vars.CIRCOLARI_FEED_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          WHATSAPP_PHONE: ${{ secrets.WHATSAPP_PHONE }}
+          WHATSAPP_APIKEY: ${{ secrets.WHATSAPP_APIKEY }}
+        run: python -m eureka.circolari ${{ inputs.dry_run && '--dry-run' || '' }}
+
+      # Gira anche se il passo precedente è fallito a metà: le circolari già
+      # inviate vanno salvate comunque, altrimenti verrebbero rinotificate.
+      - name: Salva lo stato
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/circolari
+          if git diff --cached --quiet; then
+            echo "Stato invariato."
+            exit 0
+          fi
+          git commit -m "circolari: aggiorna stato"
+          for tentativo in 1 2 3; do
+            git pull --rebase --quiet && git push && exit 0
+            sleep 5
+          done
+          exit 1

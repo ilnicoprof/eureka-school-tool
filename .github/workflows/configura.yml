@@ -1,0 +1,29 @@
+name: Configura - trova il feed delle circolari
+
+# Si lancia a mano: Actions → "Configura - trova il feed delle circolari" → Run workflow.
+# Il risultato compare nel riepilogo dell'esecuzione.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sito:
+        description: "Sito della scuola (es. https://www.miascuola.edu.it) o pagina delle circolari"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  cerca:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cerca il feed
+        env:
+          SITO: ${{ inputs.sito }}
+        run: python -m eureka.circolari.trova_feed "$SITO"

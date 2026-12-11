@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	>
+<channel>
+	<title>Circolari &#8211; Istituto di esempio</title>
+	<atom:link href="https://scuola.example.it/circolare/feed/" rel="self" type="application/rss+xml" />
+	<link>https://scuola.example.it/circolare/</link>
+	<description>Feed di prova in formato WordPress</description>
+	<language>it-IT</language>
+	<item>
+		<title>Circolare n. 211 &#8211; Docenti</title>
+		<link>https://scuola.example.it/circolare/circolare-n-211-docenti/</link>
+		<dc:creator><![CDATA[segreteria]]></dc:creator>
+		<pubDate>Thu, 10 Dec 2026 13:05:00 +0000</pubDate>
+		<guid isPermaLink="false">https://scuola.example.it/?post_type=circolare&#038;p=5211</guid>
+		<description><![CDATA[Contenuto riservato]]></description>
+	</item>
+	<item>
+		<title>Circolare n. 210 &#8211; Genitori</title>
+		<link>https://scuola.example.it/circolare/circolare-n-210-genitori/</link>
+		<pubDate>Wed, 09 Dec 2026 08:30:00 +0000</pubDate>
+		<guid isPermaLink="false">https://scuola.example.it/?post_type=circolare&#038;p=5210</guid>
+	</item>
+	<item>
+		<title>Circolare n. 209</title>
+		<link>https://scuola.example.it/circolare/circolare-n-209/</link>
+		<pubDate>Tue, 08 Dec 2026 16:00:00 +0000</pubDate>
+		<guid isPermaLink="false">https://scuola.example.it/?post_type=circolare&#038;p=5209</guid>
+	</item>
+</channel>
+</rss>

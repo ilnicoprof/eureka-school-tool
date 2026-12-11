@@ -1,0 +1,221 @@
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from eureka.circolari.__main__ import componi_messaggio, esegui, main
+from eureka.circolari.trova_feed import candidati, feed_dichiarati
+from eureka.comune.feed import leggi, normalizza_url
+from eureka.comune.notifiche import ErroreInvio, canali_configurati
+
+FIXTURE = Path(__file__).parent / "fixtures" / "feed_circolari.xml"
+
+
+class CanaleFinto:
+    def __init__(self, nome="Finto", fallisce=False):
+        self.nome = nome
+        self.fallisce = fallisce
+        self.inviati: list[str] = []
+
+    def invia(self, testo):
+        if self.fallisce:
+            raise ErroreInvio("simulato")
+        self.inviati.append(testo)
+
+
+def scrivi_stato(percorso: Path, ids: list[str]) -> None:
+    percorso.write_text(json.dumps({"ids": ids}), encoding="utf-8")
+
+
+def silenzio(*_):
+    pass
+
+
+class TestFeed(unittest.TestCase):
+    def test_lettura_feed_wordpress(self):
+        voci = leggi(FIXTURE.read_bytes())
+        self.assertEqual(len(voci), 3)
+        self.assertEqual(voci[0].titolo, "Circolare n. 211 – Docenti")
+        self.assertEqual(voci[0].id, "https://scuola.example.it/?post_type=circolare&p=5211")
+        self.assertEqual(voci[0].link, "https://scuola.example.it/circolare/circolare-n-211-docenti/")
+
+    def test_messaggio_con_ora_italiana(self):
+        voce = leggi(FIXTURE.read_bytes())[0]
+        testo = componi_messaggio(voce)
+        self.assertIn("Circolare n. 211 – Docenti", testo)
+        self.assertIn("10/12/2026 14:05", testo)  # 13:05 UTC = 14:05 a Roma in inverno
+        self.assertIn(voce.link, testo)
+
+
+class TestEsecuzione(unittest.TestCase):
+    def setUp(self):
+        self.cartella = tempfile.TemporaryDirectory()
+        self.stato = Path(self.cartella.name) / "seen.json"
+        self.voci = leggi(FIXTURE.read_bytes())
+
+    def tearDown(self):
+        self.cartella.cleanup()
+
+    def test_primo_avvio_non_invia_niente(self):
+        canale = CanaleFinto()
+        esito = esegui(str(FIXTURE), self.stato, [canale], stampa=silenzio)
+        self.assertEqual(esito, 0)
+        self.assertEqual(canale.inviati, [])
+        ids = json.loads(self.stato.read_text())["ids"]
+        self.assertEqual(ids, [v.id for v in self.voci])  # più recente in testa
+
+    def test_invia_solo_le_nuove_dalla_piu_vecchia(self):
+        scrivi_stato(self.stato, [self.voci[2].id])
+        canale = CanaleFinto()
+        esito = esegui(str(FIXTURE), self.stato, [canale], stampa=silenzio)
+        self.assertEqual(esito, 0)
+        self.assertEqual(len(canale.inviati), 2)
+        self.assertIn("n. 210", canale.inviati[0])
+        self.assertIn("n. 211", canale.inviati[1])
+        ids = json.loads(self.stato.read_text())["ids"]
+        self.assertEqual(ids[0], self.voci[0].id)
+
+    def test_nessuna_novita_non_riscrive_lo_stato(self):
+        scrivi_stato(self.stato, [v.id for v in self.voci])
+        prima = self.stato.read_text()
+        canale = CanaleFinto()
+        esegui(str(FIXTURE), self.stato, [canale], stampa=silenzio)
+        self.assertEqual(canale.inviati, [])
+        self.assertEqual(self.stato.read_text(), prima)
+
+    def test_invio_fallito_non_segna_come_vista(self):
+        scrivi_stato(self.stato, [self.voci[2].id, self.voci[1].id])
+        esito = esegui(str(FIXTURE), self.stato, [CanaleFinto(fallisce=True)], stampa=silenzio)
+        self.assertEqual(esito, 1)
+        self.assertNotIn(self.voci[0].id, json.loads(self.stato.read_text())["ids"])
+
+    def test_un_canale_su_due_basta_per_segnarla(self):
+        scrivi_stato(self.stato, [self.voci[2].id, self.voci[1].id])
+        buono, rotto = CanaleFinto(), CanaleFinto("Rotto", fallisce=True)
+        esito = esegui(str(FIXTURE), self.stato, [buono, rotto], stampa=silenzio)
+        self.assertEqual(esito, 1)  # il workflow segnala il problema...
+        self.assertEqual(len(buono.inviati), 1)
+        self.assertIn(self.voci[0].id, json.loads(self.stato.read_text())["ids"])  # ...ma niente doppioni
+
+    def test_dry_run_non_salva(self):
+        canale = CanaleFinto()
+        esegui(str(FIXTURE), self.stato, [canale], dry_run=True, stampa=silenzio)
+        self.assertFalse(self.stato.exists())
+
+    def test_feed_non_xml_fallisce(self):
+        finto = Path(self.cartella.name) / "pagina.html"
+        finto.write_text("<html><body>Accesso negato</body>")
+        esito = esegui(str(finto), self.stato, [CanaleFinto()], stampa=silenzio)
+        self.assertEqual(esito, 1)
+
+    def test_limite_dello_stato(self):
+        scrivi_stato(self.stato, [f"vecchia-{i}" for i in range(200)])
+        esegui(str(FIXTURE), self.stato, [CanaleFinto()], stampa=silenzio)
+        ids = json.loads(self.stato.read_text())["ids"]
+        self.assertEqual(len(ids), 200)
+        self.assertEqual(ids[0], self.voci[0].id)
+
+
+class TestCopiaDaAltraScuola(unittest.TestCase):
+    """Chi copia il repository eredita lo stato di un'altra scuola: niente valanga."""
+
+    def setUp(self):
+        self.cartella = tempfile.TemporaryDirectory()
+        self.stato = Path(self.cartella.name) / "seen.json"
+        self.scarica = mock.patch(
+            "eureka.comune.feed.scarica", return_value=FIXTURE.read_bytes()
+        )
+        self.scarica.start()
+
+    def tearDown(self):
+        self.scarica.stop()
+        self.cartella.cleanup()
+
+    def test_stato_di_un_altro_feed_viene_azzerato(self):
+        self.stato.write_text(json.dumps({
+            "sorgente": "https://altra.example.it/circolare/feed/",
+            "ids": ["https://altra.example.it/?p=1"],
+        }))
+        canale = CanaleFinto()
+        esito = esegui("https://scuola.example.it/circolare/", self.stato, [canale], stampa=silenzio)
+        self.assertEqual(esito, 0)
+        self.assertEqual(canale.inviati, [])
+        dati = json.loads(self.stato.read_text())
+        self.assertEqual(dati["sorgente"], "https://scuola.example.it/circolare/feed/")
+        self.assertNotIn("https://altra.example.it/?p=1", dati["ids"])
+        self.assertEqual(len(dati["ids"]), 3)
+
+    def test_stesso_feed_scritto_diversamente_non_azzera(self):
+        voci = leggi(FIXTURE.read_bytes())
+        self.stato.write_text(json.dumps({
+            "sorgente": "https://scuola.example.it/circolare/feed/",
+            "ids": [voci[1].id, voci[2].id],
+        }))
+        canale = CanaleFinto()
+        esegui("scuola.example.it/circolare", self.stato, [canale], stampa=silenzio)
+        self.assertEqual(len(canale.inviati), 1)
+        self.assertIn("n. 211", canale.inviati[0])
+
+
+class TestConfigurazione(unittest.TestCase):
+    def test_normalizza_url(self):
+        casi = {
+            "https://scuola.example.it/circolare/": "https://scuola.example.it/circolare/feed/",
+            "https://scuola.example.it/circolare": "https://scuola.example.it/circolare/feed/",
+            "scuola.example.it/circolari": "https://scuola.example.it/circolari/feed/",
+            "https://scuola.example.it/circolare/feed": "https://scuola.example.it/circolare/feed",
+            "https://scuola.example.it/circolare/feed/": "https://scuola.example.it/circolare/feed/",
+            "https://scuola.example.it/?feed=rss2": "https://scuola.example.it/?feed=rss2",
+            "https://scuola.example.it/": "https://scuola.example.it/feed/",
+        }
+        for ingresso, atteso in casi.items():
+            with self.subTest(ingresso=ingresso):
+                self.assertEqual(normalizza_url(ingresso), atteso)
+
+    def test_senza_indirizzo_configurato(self):
+        with mock.patch.dict(os.environ, {"CIRCOLARI_FEED_URL": ""}), \
+             contextlib.redirect_stdout(io.StringIO()) as uscita:
+            self.assertEqual(main([]), 2)
+        self.assertIn("CIRCOLARI_FEED_URL", uscita.getvalue())
+
+    def test_feed_dichiarati_nella_home(self):
+        html = """<head>
+          <link rel="alternate" type="application/rss+xml" title="Feed" href="https://scuola.example.it/feed/" />
+          <link rel='alternate' type='application/rss+xml' href='/circolare/feed/'>
+          <link rel="stylesheet" href="/stile.css">
+        </head>"""
+        self.assertEqual(
+            feed_dichiarati(html, "https://scuola.example.it/"),
+            ["https://scuola.example.it/feed/", "https://scuola.example.it/circolare/feed/"],
+        )
+
+    def test_candidati_da_pagina_specifica(self):
+        self.assertEqual(
+            candidati("https://scuola.example.it/circolare/"),
+            ["https://scuola.example.it/circolare/feed/"],
+        )
+
+    def test_candidati_dalla_home(self):
+        with mock.patch("eureka.comune.feed.scarica", side_effect=OSError("offline")):
+            elenco = candidati("scuola.example.it")
+        self.assertEqual(elenco[0], "https://scuola.example.it/circolare/feed/")
+        self.assertIn("https://scuola.example.it/category/circolari/feed/", elenco)
+        self.assertEqual(len(elenco), len(set(elenco)))
+
+
+class TestCanali(unittest.TestCase):
+    def test_canali_attivati_dai_secrets(self):
+        self.assertEqual(canali_configurati({}), [])
+        nomi = [c.nome for c in canali_configurati({
+            "TELEGRAM_BOT_TOKEN": "x", "TELEGRAM_CHAT_ID": "1",
+            "WHATSAPP_PHONE": "+39000", "WHATSAPP_APIKEY": "k",
+        })]
+        self.assertEqual(nomi, ["Telegram", "WhatsApp"])
+
+
+if __name__ == "__main__":
+    unittest.main()
