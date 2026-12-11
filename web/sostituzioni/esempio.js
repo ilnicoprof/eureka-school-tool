@@ -30,8 +30,18 @@ export function datiEsempio() {
       residui: d.residui, orario,
     };
   });
+  // Le ore da recuperare dell'esempio vengono da permessi brevi registrati.
+  const movimenti = [];
+  for (const d of docenti) {
+    if (d.residui > 0) {
+      movimenti.push({
+        n: movimenti.length + 1, data: "2026-11-20", docente: d.id, nomeDocente: d.nome,
+        ore: d.residui, causale: "permesso breve",
+      });
+    }
+  }
   return {
-    versione: 1, impostazioni, docenti, storico: [],
+    versione: 2, impostazioni, docenti, storico: [], movimenti,
     giornata: giornataVuota(oggi()), ultimoBackup: null,
   };
 }

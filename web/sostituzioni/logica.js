@@ -10,11 +10,16 @@
 //                     criteri, stampaAssente },
 //     docenti: [{ id, nome, disciplina, sostegno, eccedenti, residui,
 //                 orario: { lun: ["2B", "", "D", ...], ... } }],
-//     storico: [{ data, ora, classe, assente, nomeAssente, sostituto,
+//     storico: [{ n, data, ora, classe, assente, nomeAssente, sostituto,
 //                 nomeSostituto, tipo }],
+//     movimenti: [{ n, data, docente, nomeDocente, ore, causale }],
 //     giornata: { data, assenze: [{ docente, ore }], classiAssenti, sostegnoLiberi, scelte },
 //     ultimoBackup: "2026-12-11" | null
 //   }
+//
+// storico registra le sostituzioni fatte; movimenti le ore da recuperare aggiunte
+// (permessi brevi) o corrette a mano. Insieme spiegano ogni ora del saldo
+// (docente.residui). "n" è un numero progressivo che dà l'ordine di registrazione.
 //
 // Una cella dell'orario è "" (libero), "D" (a disposizione) oppure il nome della
 // classe. Per un docente di sostegno la classe indica la classe in cui fa sostegno.
@@ -98,6 +103,7 @@ export function datiVuoti() {
     impostazioni: impostazioniPredefinite(),
     docenti: [],
     storico: [],
+    movimenti: [],
     giornata: giornataVuota(oggi()),
     ultimoBackup: null,
   };
@@ -216,6 +222,7 @@ export function normalizzaDati(grezzi) {
     impostazioni: imp,
     docenti,
     storico: Array.isArray(grezzi.storico) ? grezzi.storico : [],
+    movimenti: Array.isArray(grezzi.movimenti) ? grezzi.movimenti : [],
     giornata,
     ultimoBackup: grezzi.ultimoBackup || null,
   };
@@ -445,16 +452,27 @@ function etichette(c, classe) {
 // ---------------------------------------------------------------------------
 // Conferma e annullamento
 
+function prossimoNumero(dati) {
+  let max = 0;
+  for (const v of [...dati.storico, ...(dati.movimenti || [])]) max = Math.max(max, Number(v.n) || 0);
+  return max + 1;
+}
+
 // Registra nello storico le ore con un sostituto scelto e scala le ore da
-// recuperare. Restituisce nuovi dati, senza modificare quelli ricevuti.
-export function conferma(dati, giornata, risultato) {
+// recuperare. Con "chiavi" registra solo quelle ore (il docente ha accettato
+// quella sostituzione); senza, tutte quelle con un sostituto.
+// Restituisce nuovi dati, senza modificare quelli ricevuti.
+export function conferma(dati, giornata, risultato, chiavi = null) {
   const nuovi = structuredClone(dati);
+  nuovi.movimenti ||= [];
   const perId = new Map(nuovi.docenti.map((d) => [d.id, d]));
+  let n = prossimoNumero(nuovi);
   let registrate = 0;
   for (const o of risultato.ore) {
     if (o.confermata || !o.scelto) continue;
+    if (chiavi && !chiavi.includes(o.chiave)) continue;
     nuovi.storico.push({
-      data: giornata.data, ora: o.ora, classe: o.classe,
+      n: n++, data: giornata.data, ora: o.ora, classe: o.classe,
       assente: o.assente, nomeAssente: o.nomeAssente,
       sostituto: o.scelto.id, nomeSostituto: o.scelto.nome,
       tipo: o.scelto.tipo,
@@ -467,18 +485,101 @@ export function conferma(dati, giornata, risultato) {
   return { dati: nuovi, registrate };
 }
 
-// Toglie dallo storico le sostituzioni di una data e restituisce le ore di
-// recupero a chi le aveva fatte.
-export function annullaGiornata(dati, data) {
+function annullaVoci(dati, filtro) {
   const nuovi = structuredClone(dati);
   const perId = new Map(nuovi.docenti.map((d) => [d.id, d]));
-  const tolte = nuovi.storico.filter((s) => s.data === data);
+  const tolte = nuovi.storico.filter(filtro);
   for (const s of tolte) {
     const d = perId.get(s.sostituto);
     if (s.tipo === "recupero" && d) d.residui += 1;
   }
-  nuovi.storico = nuovi.storico.filter((s) => s.data !== data);
+  nuovi.storico = nuovi.storico.filter((s) => !filtro(s));
   return { dati: nuovi, tolte: tolte.length };
+}
+
+// Toglie dallo storico le sostituzioni di una data e restituisce le ore di
+// recupero a chi le aveva fatte.
+export function annullaGiornata(dati, data) {
+  return annullaVoci(dati, (s) => s.data === data);
+}
+
+// Toglie una sola sostituzione (il docente non può più farla).
+export function annullaSostituzione(dati, data, chiave) {
+  return annullaVoci(dati, (s) => s.data === data && chiaveScoperta(s.ora, s.classe, s.assente) === chiave);
+}
+
+// Aggiunge (ore > 0, es. un permesso breve) o toglie (ore < 0, una correzione)
+// ore da recuperare a un docente, lasciando traccia nei movimenti. Il saldo non
+// scende sotto zero: in quel caso si registra solo quanto davvero tolto.
+export function registraMovimento(dati, { docente, ore, data, causale }) {
+  const nuovi = structuredClone(dati);
+  nuovi.movimenti ||= [];
+  const d = nuovi.docenti.find((x) => x.id === docente);
+  if (!d) throw new Error("Docente non trovato.");
+  const effettive = Math.max(-d.residui, Math.round(Number(ore) || 0));
+  if (effettive !== 0) {
+    d.residui += effettive;
+    nuovi.movimenti.push({
+      n: prossimoNumero(nuovi), data, docente, nomeDocente: d.nome, ore: effettive,
+      causale: String(causale || "").trim() || (effettive > 0 ? "ore da recuperare" : "correzione"),
+    });
+  }
+  return { dati: nuovi, ore: effettive };
+}
+
+// Elimina un movimento registrato per errore e ne annulla l'effetto sul saldo.
+export function eliminaMovimento(dati, n) {
+  const nuovi = structuredClone(dati);
+  const m = (nuovi.movimenti || []).find((x) => x.n === n);
+  if (!m) return { dati: nuovi, eliminato: false };
+  const d = nuovi.docenti.find((x) => x.id === m.docente);
+  if (d) d.residui = Math.max(0, d.residui - m.ore);
+  nuovi.movimenti = nuovi.movimenti.filter((x) => x !== m);
+  return { dati: nuovi, eliminato: true };
+}
+
+// Il registro di un docente: totali e tutte le voci in ordine cronologico, dalla
+// più recente, con il saldo delle ore da recuperare dopo ciascuna. Il saldo si
+// ricostruisce all'indietro da quello attuale, così torna anche con dati
+// inseriti prima che esistessero i movimenti.
+export function registroDocente(dati, id) {
+  const d = dati.docenti.find((x) => x.id === id);
+  const voci = [];
+  for (const m of dati.movimenti || []) {
+    if (m.docente !== id) continue;
+    voci.push({ n: m.n, data: m.data, genere: "movimento", descrizione: m.causale, delta: m.ore });
+  }
+  const totali = { disposizione: 0, recupero: 0, eccedente: 0, sostituzioni: 0, aggiunte: 0 };
+  for (const s of dati.storico) {
+    if (s.sostituto !== id) continue;
+    totali[s.tipo] = (totali[s.tipo] || 0) + 1;
+    totali.sostituzioni++;
+    voci.push({
+      n: s.n, data: s.data, ora: s.ora, genere: "sostituzione", tipo: s.tipo,
+      descrizione: `sostituzione ${s.ora}ª ora in ${s.classe} (per ${s.nomeAssente})`,
+      delta: s.tipo === "recupero" ? -1 : 0,
+    });
+  }
+  for (const v of voci) if (v.genere === "movimento" && v.delta > 0) totali.aggiunte += v.delta;
+  voci.sort((a, b) => b.data.localeCompare(a.data) || (Number(b.n) || 0) - (Number(a.n) || 0)
+    || (b.ora || 0) - (a.ora || 0));
+  let saldo = d ? d.residui : 0;
+  for (const v of voci) {
+    v.saldo = saldo;
+    saldo -= v.delta;
+  }
+  return { id, nome: d?.nome ?? voci[0]?.nome ?? "", residui: d ? d.residui : 0, totali, voci };
+}
+
+// Una riga per docente: ore da recuperare, sostituzioni fatte per tipo, ultima data.
+export function riepilogoDocenti(dati) {
+  return [...dati.docenti]
+    .sort((a, b) => confrontaTesto(a.nome, b.nome))
+    .map((d) => {
+      const r = registroDocente(dati, d.id);
+      const ultima = r.voci.find((v) => v.genere === "sostituzione");
+      return { id: d.id, nome: d.nome, residui: d.residui, ...r.totali, ultima: ultima?.data ?? null };
+    });
 }
 
 // Riepilogo per docente delle sostituzioni di un mese ("2026-12").

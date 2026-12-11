@@ -5,6 +5,7 @@ import {
   GIORNI, NOMI_GIORNI, CRITERI, TIPI,
   datiVuoti, giornataVuota, normalizzaDati, normalizzaCella, normalizzaClasse,
   nuovoDocente, giornoDaData, oggi, proponi, conferma, annullaGiornata, riepilogoMese,
+  annullaSostituzione, registraMovimento, eliminaMovimento, registroDocente, riepilogoDocenti,
 } from "./logica.js";
 import { datiEsempio } from "./esempio.js";
 
@@ -14,6 +15,7 @@ const GIORNI_SENZA_BACKUP = 7;
 let dati = carica();
 let schedaAttiva = "giornata";
 let docenteAperto = null;
+let docenteRegistro = null;
 let meseStorico = oggi().slice(0, 7);
 let messaggio = "";
 
@@ -109,6 +111,7 @@ function disegna() {
   aggiornaStatoBackup();
   if (schedaAttiva === "giornata") disegnaGiornata();
   if (schedaAttiva === "docenti") { disegnaElenco(); disegnaDocente(); }
+  if (schedaAttiva === "registro") { disegnaElencoRegistro(); disegnaDettaglioRegistro(); }
   if (schedaAttiva === "storico") disegnaStorico();
   if (schedaAttiva === "impostazioni") disegnaImpostazioni();
 }
@@ -179,8 +182,7 @@ function disegnaGiornata() {
       ${risultato.ore.length ? tabellaProposta(risultato) : g.assenze.length && giorno
         ? `<p class="nota">Nessuna ora da coprire.</p>` : ""}
       <div class="azioni">
-        ${daConfermare ? `<button type="button" data-azione="conferma">Conferma ${daConfermare === 1
-          ? "la sostituzione" : `le ${daConfermare} sostituzioni`}</button>` : ""}
+        ${daConfermare > 1 ? `<button type="button" class="secondario" data-azione="conferma">Hanno accettato tutti: conferma le ${daConfermare} sostituzioni</button>` : ""}
         ${risultato.ore.length ? `<button type="button" class="secondario" data-azione="stampa">Stampa il foglio</button>` : ""}
         ${Object.keys(g.scelte).length ? `<button type="button" class="secondario" data-azione="ripristina">Torna alla proposta automatica</button>` : ""}
         ${confermate ? `<button type="button" class="pericolo" data-azione="annulla-giornata">Annulla le conferme del giorno</button>` : ""}
@@ -228,7 +230,9 @@ function oraScoperta(o) {
     <span class="nota">assente: ${esc(o.nomeAssente)}</span>`;
   if (o.confermata) {
     return `<div class="ora-scoperta confermata"><div class="intestazione">${titolo}
-      <span class="esito">✓ ${esc(o.scelto.nome)} · ${esc(TIPI[o.scelto.tipo] || "")}</span></div></div>`;
+      <span class="esito">✓ <b>${esc(o.scelto.nome)}</b> ha accettato · ${esc(TIPI[o.scelto.tipo] || "")}
+        <button type="button" class="link" data-azione="annulla-una" data-chiave="${esc(o.chiave)}">annulla</button></span>
+      </div></div>`;
   }
   const scelto = o.scelto?.id ?? "";
   const nome = `scelta-${o.chiave}`;
@@ -252,8 +256,12 @@ function oraScoperta(o) {
         <summary>altri ${altri.length} candidati</summary>
         <ol class="candidati" start="${CANDIDATI_IN_VISTA + 1}">${altri.map(voce).join("")}</ol>
       </details>` : ""}
-      <label class="lascia"><input type="radio" name="${esc(nome)}" value="" ${scelto === "" ? "checked" : ""}
-        data-cambia="scelta" data-chiave="${esc(o.chiave)}"> lascia scoperta</label>`
+      <div class="piede-ora">
+        <label class="lascia"><input type="radio" name="${esc(nome)}" value="" ${scelto === "" ? "checked" : ""}
+          data-cambia="scelta" data-chiave="${esc(o.chiave)}"> lascia scoperta</label>
+        ${o.scelto ? `<button type="button" data-azione="accetta" data-chiave="${esc(o.chiave)}">
+          ✓ ${esc(o.scelto.nome)} ha accettato${o.scelto.tipo === "recupero" ? ": scala 1 ora" : ""}</button>` : ""}
+      </div>`
       : `<p class="nota">Nessuno può sostituire secondo le regole impostate.</p>`}
   </div>`;
 }
@@ -265,12 +273,119 @@ function stampa() {
   const righe = r.ore.map((o) => `<tr><td>${o.ora}ª</td><td>${esc(o.classe)}</td>
     <td>${o.scelto ? esc(o.scelto.nome) : "<i>da definire</i>"}</td>
     ${conAssente ? `<td>${esc(o.nomeAssente)}</td>` : ""}</tr>`).join("");
-  $("#stampa").innerHTML = `
+  stampaPagina(`
     <h1>Sostituzioni di ${esc(dataEstesa(g.data))}</h1>
     <table><thead><tr><th>Ora</th><th>Classe</th><th>Docente in classe</th>
       ${conAssente ? "<th>In sostituzione di</th>" : ""}</tr></thead><tbody>${righe}</tbody></table>
-    <p class="firma">Il referente per le sostituzioni</p>`;
+    <p class="firma">Il referente per le sostituzioni</p>`);
+}
+
+function stampaPagina(html) {
+  $("#stampa").innerHTML = html;
   window.print();
+}
+
+// ---------------------------------------------------------------------------
+// Scheda Registro docenti
+
+function disegnaElencoRegistro() {
+  const righe = riepilogoDocenti(dati);
+  $("#elenco-registro").innerHTML = `
+    <div class="pannello">
+      <h2>Situazione dei docenti</h2>
+      ${righe.length ? `<div class="tabella-scorre"><table class="elenco">
+        <thead><tr><th>Docente</th><th>Ore da recuperare</th><th>Recuperate</th>
+          <th>Sostituzioni fatte</th><th>Ultima</th></tr></thead>
+        <tbody>${righe.map((r) => `<tr class="${r.id === docenteRegistro ? "aperto" : ""}">
+          <td><button type="button" class="link" data-azione="apri-registro" data-docente="${esc(r.id)}">${esc(r.nome)}</button></td>
+          <td><b>${r.residui}</b></td>
+          <td>${r.recupero}</td>
+          <td>${r.sostituzioni}</td>
+          <td>${r.ultima ? esc(dataBreve(r.ultima)) : "—"}</td>
+        </tr>`).join("")}</tbody></table></div>`
+        : `<p class="nota">Ancora nessun docente.</p>`}
+      <p class="nota">"Sostituzioni fatte" conta tutte quelle registrate, anche a disposizione
+        o a pagamento; "Recuperate" solo quelle che hanno scalato ore.</p>
+    </div>`;
+}
+
+function disegnaDettaglioRegistro() {
+  const el = $("#dettaglio-registro");
+  const d = docente(docenteRegistro);
+  if (!d) {
+    el.innerHTML = dati.docenti.length
+      ? `<div class="pannello nota">Scegli un docente per vedere il suo registro.</div>` : "";
+    return;
+  }
+  const reg = registroDocente(dati, d.id);
+  const t = reg.totali;
+  el.innerHTML = `
+    <div class="pannello">
+      <h2>Registro di ${esc(d.nome)}</h2>
+      <div class="numeri">
+        <div><span>${reg.residui}</span>ore da recuperare</div>
+        <div><span>${t.aggiunte}</span>ore aggiunte (permessi)</div>
+        <div><span>${t.recupero}</span>ore recuperate</div>
+        <div><span>${t.sostituzioni}</span>sostituzioni in tutto</div>
+      </div>
+      ${t.disposizione || t.eccedente ? `<p class="nota">Di cui ${t.disposizione} a disposizione e
+        ${t.eccedente} come ore eccedenti.</p>` : ""}
+
+      <form class="movimento" data-azione-form="movimento">
+        <h3>Registra ore da recuperare</h3>
+        <div class="campi">
+          <label class="campo">Ore <input type="number" name="ore" value="1" required
+            title="Positivo per aggiungere (es. un permesso breve), negativo per togliere"></label>
+          <label class="campo">Data <input type="date" name="data" value="${esc(oggi())}" required></label>
+          <label class="campo">Causale <input type="text" name="causale" value="permesso breve"></label>
+        </div>
+        <button type="submit">Registra</button>
+        <span class="nota">Numero negativo per togliere ore (es. recuperate in altro modo).</span>
+      </form>
+
+      <h3>Movimenti</h3>
+      ${reg.voci.length ? `<div class="tabella-scorre"><table class="elenco registro">
+        <thead><tr><th>Data</th><th>Voce</th><th>Ore</th><th>Saldo</th><th></th></tr></thead>
+        <tbody>${reg.voci.map((v) => `<tr>
+          <td>${esc(dataBreve(v.data))}</td>
+          <td>${esc(v.descrizione)}${v.genere === "sostituzione" ? ` <span class="etichetta">${esc(TIPI[v.tipo] || v.tipo)}</span>` : ""}</td>
+          <td class="${v.delta > 0 ? "piu" : v.delta < 0 ? "meno" : ""}">${v.delta > 0 ? "+" + v.delta : v.delta < 0 ? "−" + -v.delta : "—"}</td>
+          <td>${v.saldo}</td>
+          <td>${v.genere === "movimento" ? `<button type="button" class="icona" data-azione="elimina-movimento"
+            data-n="${esc(v.n)}" aria-label="Elimina questo movimento">✕</button>` : ""}</td>
+        </tr>`).join("")}</tbody></table></div>`
+        : `<p class="nota">Nessun movimento registrato.</p>`}
+      <div class="azioni">
+        <button type="button" class="secondario" data-azione="stampa-registro">Stampa il registro</button>
+        <button type="button" class="secondario" data-azione="csv-registro">Scarica in CSV</button>
+      </div>
+    </div>`;
+}
+
+function righeRegistro(reg) {
+  return reg.voci.map((v) => [
+    v.data, v.descrizione + (v.genere === "sostituzione" ? ` (${TIPI[v.tipo] || v.tipo})` : ""),
+    v.delta > 0 ? "+" + v.delta : String(v.delta || 0), v.saldo,
+  ]);
+}
+
+function stampaRegistro() {
+  const reg = registroDocente(dati, docenteRegistro);
+  stampaPagina(`
+    <h1>Registro delle ore da recuperare: ${esc(reg.nome)}</h1>
+    <p>Situazione al ${esc(dataEstesa(oggi()))}: <b>${reg.residui}</b>
+      ${reg.residui === 1 ? "ora" : "ore"} da recuperare, ${reg.totali.recupero}
+      ${reg.totali.recupero === 1 ? "recuperata" : "recuperate"}, ${reg.totali.sostituzioni}
+      ${reg.totali.sostituzioni === 1 ? "sostituzione" : "sostituzioni"} in tutto.</p>
+    <table><thead><tr><th>Data</th><th>Voce</th><th>Ore</th><th>Saldo</th></tr></thead>
+      <tbody>${righeRegistro(reg).map((r) => `<tr><td>${esc(dataBreve(r[0]))}</td><td>${esc(r[1])}</td>
+        <td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join("")}</tbody></table>`);
+}
+
+function csvRegistro() {
+  const reg = registroDocente(dati, docenteRegistro);
+  scaricaCsv(`registro-${reg.nome.replace(/[^\w]+/g, "")}-${oggi()}.csv`,
+    [["Data", "Voce", "Ore", "Saldo"], ...righeRegistro(reg)]);
 }
 
 // ---------------------------------------------------------------------------
@@ -368,14 +483,18 @@ function disegnaStorico() {
 }
 
 function csvMese() {
-  const cella = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const righe = [["Data", "Ora", "Classe", "Sostituto", "Assente", "Tipo"]];
   for (const s of dati.storico.filter((s) => s.data.slice(0, 7) === meseStorico)) {
     righe.push([s.data, s.ora, s.classe, s.nomeSostituto, s.nomeAssente, TIPI[s.tipo] || s.tipo]);
   }
+  scaricaCsv(`sostituzioni-${meseStorico}.csv`, righe);
+}
+
+function scaricaCsv(nome, righe) {
+  const cella = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   // Punto e virgola e BOM: così Excel in italiano apre il file con le colonne giuste.
-  const testo = "﻿" + righe.map((r) => r.map(cella).join(";")).join("\r\n");
-  scarica(`sostituzioni-${meseStorico}.csv`, testo, "text/csv;charset=utf-8");
+  const testo = "\ufeff" + righe.map((r) => r.map(cella).join(";")).join("\r\n");
+  scarica(nome, testo, "text/csv;charset=utf-8");
 }
 
 // ---------------------------------------------------------------------------
@@ -531,6 +650,18 @@ const azioni = {
     if (!a.ore.length) dati.giornata.assenze = dati.giornata.assenze.filter((x) => x !== a);
     salva(); disegna();
   },
+  accetta(b) {
+    const chiave = b.dataset.chiave;
+    const { dati: nuovi } = conferma(dati, dati.giornata, proponi(dati, dati.giornata), [chiave]);
+    dati = nuovi;
+    delete dati.giornata.scelte[chiave];
+    salva(); disegna();
+  },
+  "annulla-una"(b) {
+    if (!confirm("Annullo questa sostituzione? Se aveva scalato un'ora, viene restituita.")) return;
+    dati = annullaSostituzione(dati, dati.giornata.data, b.dataset.chiave).dati;
+    salva(); disegna();
+  },
   conferma() {
     const { dati: nuovi, registrate } = conferma(dati, dati.giornata, proponi(dati, dati.giornata));
     dati = nuovi;
@@ -553,10 +684,24 @@ const azioni = {
     disegna();
   },
   residui(b) {
-    const d = docente(b.dataset.docente);
-    d.residui = Math.max(0, d.residui + Number(b.dataset.delta));
+    const delta = Number(b.dataset.delta);
+    dati = registraMovimento(dati, {
+      docente: b.dataset.docente, ore: delta, data: oggi(),
+      causale: delta > 0 ? "aggiunta manuale" : "correzione manuale",
+    }).dati;
     salva(); disegna();
   },
+  "apri-registro"(b) {
+    docenteRegistro = b.dataset.docente;
+    disegna();
+  },
+  "elimina-movimento"(b) {
+    if (!confirm("Elimino questo movimento? Il saldo delle ore viene corretto di conseguenza.")) return;
+    dati = eliminaMovimento(dati, Number(b.dataset.n)).dati;
+    salva(); disegna();
+  },
+  "stampa-registro": stampaRegistro,
+  "csv-registro": csvRegistro,
   "elimina-docente"(b) {
     const d = docente(b.dataset.docente);
     if (!confirm(`Elimino ${d.nome}? Le sostituzioni già registrate restano nello storico.`)) return;
@@ -608,7 +753,17 @@ const modifiche = {
     const d = docente(docenteAperto);
     const campo = el.dataset.campo;
     if (el.type === "checkbox") d[campo] = el.checked;
-    else if (campo === "residui") d.residui = Math.max(0, Math.round(Number(el.value) || 0));
+    else if (campo === "residui") {
+      // Anche una correzione diretta lascia traccia nel registro.
+      const nuovo = Math.max(0, Math.round(Number(el.value) || 0));
+      dati = registraMovimento(dati, {
+        docente: d.id, ore: nuovo - d.residui, data: oggi(), causale: "correzione manuale",
+      }).dati;
+      el.value = nuovo;
+      salva();
+      disegnaElenco();
+      return;
+    }
     else if (campo === "nome") d.nome = el.value.trim() || d.nome;
     else d[campo] = el.value.trim();
     salva();
@@ -676,6 +831,19 @@ document.addEventListener("change", (e) => {
 });
 
 document.addEventListener("submit", (e) => {
+  const mov = e.target.closest("[data-azione-form='movimento']");
+  if (mov) {
+    e.preventDefault();
+    const ore = Math.round(Number(mov.elements.ore.value) || 0);
+    if (!ore || !mov.elements.data.value) return;
+    const esito = registraMovimento(dati, {
+      docente: docenteRegistro, ore, data: mov.elements.data.value, causale: mov.elements.causale.value,
+    });
+    if (esito.ore !== ore) alert(`Il saldo non può scendere sotto zero: tolte ${-esito.ore} ore.`);
+    dati = esito.dati;
+    salva(); disegna();
+    return;
+  }
   const form = e.target.closest("[data-azione-form='aggiungi-docente']");
   if (!form) return;
   e.preventDefault();

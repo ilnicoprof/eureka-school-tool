@@ -133,6 +133,20 @@ th { font-size: .85rem; color: var(--tenue); font-weight: 600; }
 .et-prima { background: #fde4e1; color: #9b231b; border-color: #f2bdb7; font-weight: 600; }
 .et-info { background: #f1f2f5; color: var(--tenue); }
 .legenda { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .8rem; }
+.piede-ora { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.ora-scoperta.confermata .esito button.link { margin-left: .6rem; font-size: .9rem; }
+
+/* Registro */
+.due-colonne.larghe { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+@media (max-width: 900px) { .due-colonne.larghe { grid-template-columns: 1fr; } }
+.numeri { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: .6rem; margin-bottom: .8rem; }
+.numeri div { background: var(--sfondo); border-radius: 8px; padding: .6rem .7rem; font-size: .85rem; color: var(--tenue); }
+.numeri span { display: block; font-size: 1.6rem; font-weight: 700; color: var(--testo); line-height: 1.1; }
+.movimento { border-top: 1px solid var(--bordo); border-bottom: 1px solid var(--bordo); padding: .2rem 0 .9rem; margin: .8rem 0; }
+.movimento h3 { margin-top: .8rem; }
+.movimento .campo input { max-width: none; }
+.registro td.piu { color: var(--successo); font-weight: 600; }
+.registro td.meno { color: var(--pericolo); font-weight: 600; }
 .elenco tr.aperto td { background: var(--evidenza); }
 .residui { white-space: nowrap; }
 .residui span { display: inline-block; min-width: 1.6rem; text-align: center; font-weight: 600; }

@@ -17,6 +17,7 @@
     <nav class="schede" aria-label="Sezioni">
       <button type="button" data-azione="scheda" data-scheda="giornata">Giornata</button>
       <button type="button" data-azione="scheda" data-scheda="docenti">Docenti e orario</button>
+      <button type="button" data-azione="scheda" data-scheda="registro">Registro docenti</button>
       <button type="button" data-azione="scheda" data-scheda="storico">Storico</button>
       <button type="button" data-azione="scheda" data-scheda="impostazioni">Impostazioni e backup</button>
     </nav>
@@ -29,6 +30,12 @@
       <div class="due-colonne">
         <div id="elenco-docenti"></div>
         <div id="scheda-docente"></div>
+      </div>
+    </section>
+    <section id="registro" class="scheda" hidden>
+      <div class="due-colonne larghe">
+        <div id="elenco-registro"></div>
+        <div id="dettaglio-registro"></div>
       </div>
     </section>
     <section id="storico" class="scheda" hidden></section>

@@ -34,8 +34,9 @@ questo serve il backup.
    Per i docenti di sostegno si spunta *Docente di sostegno* e nelle caselle si
    scrive la classe in cui lavorano. Chi accetta ore eccedenti a pagamento va
    spuntato come *Disponibile a ore eccedenti*.
-3. Le **ore da recuperare** si inseriscono per ciascun docente e si aggiornano con
-   i pulsanti − e + quando arriva un nuovo permesso.
+3. Le **ore da recuperare** si registrano nella scheda **Registro docenti**:
+   numero di ore, data e causale (es. "permesso breve"). Anche le correzioni fatte
+   dalla scheda Docenti, con − e + o scrivendo il numero, restano nel registro.
 
 Per vedere come funziona prima di inserire i dati veri: *Carica dati di esempio*.
 
@@ -57,9 +58,12 @@ Per vedere come funziona prima di inserire i dati veri: *Carica dati di esempio*
 
    Per scegliere un altro candidato basta un clic sulla sua riga, e le ore
    successive si ricalcolano. Si può anche lasciare un'ora scoperta di proposito.
-4. **Conferma**: le sostituzioni vanno nello storico e a chi ha recuperato viene
-   scalata un'ora. Se a metà mattina arriva un'altra assenza, la si aggiunge e si
-   conferma di nuovo: le ore già confermate restano com'erano.
+4. Quando il collega **accetta**, si preme "✓ … ha accettato" sotto quell'ora: la
+   sostituzione va nello storico e, se è un recupero, gli viene scalata un'ora.
+   Se poi non può più farla, "annulla" gli restituisce l'ora e la proposta riparte.
+   Se hanno accettato tutti, c'è un pulsante unico per confermare tutte le ore.
+   Se a metà mattina arriva un'altra assenza, la si aggiunge: le ore già
+   confermate restano com'erano.
 5. **Stampa il foglio** prepara la pagina da affiggere. Di norma non indica il
    docente assente; si può attivare nelle impostazioni.
 
@@ -113,6 +117,23 @@ così via. L'ordine si cambia con le frecce, e un criterio si può disattivare. 
 lo si adegua a quanto deliberato dal Collegio.
 
 Se manca una regola che nella vostra scuola serve, si aggiunge come nuova opzione.
+
+## Registro docenti
+
+Per ogni docente: ore ancora da recuperare, ore aggiunte (permessi), ore
+recuperate e sostituzioni fatte in tutto, con la data dell'ultima. Aprendo un
+docente si vedono tutti i movimenti in ordine cronologico, dal più recente:
+
+| Data | Voce | Ore | Saldo |
+|---|---|---|---|
+| 11/12 | sostituzione 3ª ora in 2A (per M. R.), recupero ore | −1 | 3 |
+| 09/12 | permesso breve | +2 | 4 |
+| 20/11 | permesso breve | +2 | 2 |
+
+Il saldo è quello dopo ciascuna voce. Un movimento inserito per errore si elimina
+con ✕ e il saldo si corregge; una sostituzione si annulla dalla scheda Giornata di
+quel giorno. Il registro di un docente si può stampare (per esempio da
+consegnargli) o scaricare in CSV.
 
 ## Storico
 

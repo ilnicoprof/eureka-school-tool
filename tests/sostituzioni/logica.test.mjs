@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import {
   proponi, conferma, annullaGiornata, riepilogoMese, normalizzaDati,
   giornataVuota, giornoDaData, nuovoDocente, impostazioniPredefinite,
+  annullaSostituzione, registraMovimento, eliminaMovimento, registroDocente, riepilogoDocenti,
 } from "../../web/sostituzioni/logica.js";
 import { datiEsempio as esempioCompleto } from "../../web/sostituzioni/esempio.js";
 
@@ -362,4 +363,81 @@ test("i dati della prima versione mantengono il comportamento di allora", () => 
   assert.equal(dati.impostazioni.presenza.dopo, false);
   assert.equal("oraDopo" in dati.impostazioni, false);
   assert.deepEqual(dati.impostazioni.criteri, ["presenza", "disposizione", "residui"]);
+});
+
+// ---------------------------------------------------------------------------
+// Conferma una alla volta e registro dei docenti
+
+test("conferma di una sola sostituzione quando il docente accetta", () => {
+  const dati = datiEsempio();
+  const g = giornata(["d1"]);
+  const r = proponi(dati, g);
+  const terza = r.ore.find((o) => o.ora === 3); // L. B., recupero
+  const { dati: nuovi, registrate } = conferma(dati, g, r, [terza.chiave]);
+  assert.equal(registrate, 1);
+  assert.equal(nuovi.storico.length, 1);
+  assert.equal(nuovi.docenti.find((d) => d.id === "d2").residui, 1);
+
+  // Le altre ore restano da confermare; quella accettata non si ripropone.
+  const dopo = proponi(nuovi, g);
+  assert.deepEqual(dopo.ore.filter((o) => o.confermata).map((o) => o.ora), [3]);
+  assert.equal(dopo.ore.find((o) => o.ora === 6).scelto.nome, "E. M.");
+});
+
+test("annullare una sola sostituzione restituisce l'ora", () => {
+  const dati = datiEsempio();
+  const g = giornata(["d1"]);
+  const { dati: confermati } = conferma(dati, g, proponi(dati, g));
+  const { dati: nuovi, tolte } = annullaSostituzione(confermati, VENERDI, "3|2A|d1");
+  assert.equal(tolte, 1);
+  assert.equal(nuovi.storico.length, confermati.storico.length - 1);
+  assert.equal(nuovi.docenti.find((d) => d.id === "d2").residui, 2);
+});
+
+test("movimenti: ore aggiunte, corrette ed eliminate", () => {
+  let dati = datiEsempio();
+  ({ dati } = registraMovimento(dati, { docente: "d3", ore: 2, data: "2026-12-01", causale: "permesso breve" }));
+  assert.equal(dati.docenti.find((d) => d.id === "d3").residui, 2);
+
+  // Il saldo non va sotto zero: si toglie solo quanto c'è.
+  let tolte;
+  ({ dati, ore: tolte } = registraMovimento(dati, { docente: "d3", ore: -5, data: "2026-12-02", causale: "" }));
+  assert.equal(tolte, -2);
+  assert.equal(dati.docenti.find((d) => d.id === "d3").residui, 0);
+  assert.equal(dati.movimenti.at(-1).causale, "correzione");
+
+  const n = dati.movimenti.at(-1).n;
+  ({ dati } = eliminaMovimento(dati, n));
+  assert.equal(dati.docenti.find((d) => d.id === "d3").residui, 2);
+});
+
+test("registro del docente con saldo dopo ogni voce", () => {
+  let dati = datiEsempio(); // L. B.: permesso breve di 2 ore il 20/11
+  const g = giornata(["d1"]);
+  ({ dati } = conferma(dati, g, proponi(dati, g)));
+  ({ dati } = registraMovimento(dati, { docente: "d2", ore: 1, data: VENERDI, causale: "permesso breve" }));
+
+  const reg = registroDocente(dati, "d2");
+  assert.equal(reg.residui, 2);
+  assert.deepEqual(reg.voci.map((v) => [v.data, v.delta, v.saldo]), [
+    [VENERDI, 1, 2],       // permesso registrato dopo la sostituzione
+    [VENERDI, -1, 1],      // 3ª ora in 2A, recupero
+    ["2026-11-20", 2, 2],  // permesso breve iniziale
+  ]);
+  assert.match(reg.voci[1].descrizione, /3ª ora in 2A \(per M\. R\.\)/);
+  assert.equal(reg.totali.recupero, 1);
+  assert.equal(reg.totali.aggiunte, 3);
+});
+
+test("riepilogo di tutti i docenti", () => {
+  let dati = datiEsempio();
+  const g = giornata(["d1"]);
+  ({ dati } = conferma(dati, g, proponi(dati, g)));
+  const righe = riepilogoDocenti(dati);
+  assert.equal(righe.length, 8);
+  const st = righe.find((r) => r.nome === "S. T.");
+  assert.equal(st.sostituzioni, 2);
+  assert.equal(st.disposizione, 2);
+  assert.equal(st.ultima, VENERDI);
+  assert.equal(righe.find((r) => r.nome === "G. V.").ultima, null);
 });

@@ -151,6 +151,21 @@ ricalcola le ore successive.
 I dati salvati con la prima versione (dove valevano tutti e tre i titoli) vengono
 convertiti mantenendo quel comportamento.
 
+## Sostituzioni: conferma una per una e registro dei movimenti
+
+Nella realtà i colleghi accettano uno alla volta, non tutti insieme: ogni ora ha
+il suo pulsante "ha accettato", che registra la sostituzione e scala l'ora, e il
+suo "annulla". Così il saldo delle ore da recuperare si aggiorna nel momento
+giusto e non va ricostruito a mano.
+
+Ogni variazione del saldo lascia una traccia: le sostituzioni nello storico, le
+ore aggiunte (permessi) e le correzioni nei movimenti, con data e causale. Il
+registro di un docente le mette in fila con il saldo dopo ciascuna, ricostruito
+all'indietro da quello attuale: torna anche con dati inseriti prima che i
+movimenti esistessero. Le correzioni fatte direttamente sul numero diventano
+anch'esse movimenti ("correzione manuale"), perché un saldo che cambia senza
+motivo è proprio ciò che il registro deve evitare.
+
 ## Sostituzioni: inserimento a mano prima dell'Excel
 
 L'inserimento a mano non dipende dal programma degli orari usato dalla scuola, e
