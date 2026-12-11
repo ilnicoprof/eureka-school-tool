@@ -579,7 +579,7 @@ test("intervalli: colonne del modello, intestazioni su una o due righe", () => {
 
   const dati = applicaOrario(datiEsempio(), una.docenti).dati;
   assert.deepEqual(dati.docenti.find((x) => x.nome === "A. B.").intervalli.lun, ["1A", "CORTILE"]);
-  assert.deepEqual(dati.docenti[0].intervalli.mar, ["", ""]);
+  assert.deepEqual(dati.docenti[0].intervalli.mar, ["1A", ""]); // M. R.: restano quelli che aveva
 });
 
 test("intervalli nelle impostazioni: scritti a mano e ripuliti", () => {
