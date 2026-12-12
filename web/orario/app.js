@@ -3,7 +3,7 @@
 
 import {
   GIORNI, NOMI_GIORNI, MAX_ORE, MAX_POSTI, MAX_POMERIGGIO, oreGiorno, diPomeriggio, pomeriggiChiusi,
-  aTempoProlungato, cambiaRientriScuola, cambiaTempo, MATERIE, SETTIMANA_CORTA, SETTIMANA_LUNGA, settimanaLunga,
+  aTempoProlungato, cambiaRientriScuola, cambiaTempo, conMensa, oraMensa, MATERIA_MENSA, MATERIE, SETTIMANA_CORTA, SETTIMANA_LUNGA, settimanaLunga,
   datiVuoti, datiEsempio, normalizzaDati, slot, slotDelGiorno, nomeOra, chiuseValide,
   divisioneDi, formattaDivisione, conGiornoLibero, giornoLiberoDi, oreDiSpazio, postiSpazio, oreDiClasse, oreDiDocente, postiClasse, postiDocente,
   rinomina, elimina, aggiungiNomi, aggiungiCattedra, controlla, generaFet, nomeFileFet, riepilogo,
@@ -91,7 +91,8 @@ function griglia(tipo, i, chiuse, { libero = "", automatiche = [] } = {}) {
     const pomeriggio = diPomeriggio(imp(), k + 1);
     const primo = pomeriggio && k === imp().ore;
     return `<tr class="${pomeriggio ? "pomeriggio" : ""} ${primo ? "primo-pomeriggio" : ""}">
-      <th scope="row">${nomeOra(k + 1)}${pomeriggio ? "<small>pom.</small>" : ""}</th>${celle}</tr>`;
+      <th scope="row">${nomeOra(k + 1)}${pomeriggio
+        ? `<small>${conMensa(imp()) && k + 1 === oraMensa(imp()) ? "mensa" : "pom."}</small>` : ""}</th>${celle}</tr>`;
   }).join("");
   return `<table class="griglia"><thead><tr><th></th>${testa}</tr></thead><tbody>${righe}</tbody></table>`;
 }
@@ -250,9 +251,11 @@ function disegnaScuola() {
         </fieldset>
         ${i.prolungato ? `
         <div class="prolungato">
-          <label class="campo">Ore del pomeriggio nei giorni di rientro
+          <label class="campo">Ore del pomeriggio nei giorni di rientro${i.mensa ? ", mensa compresa" : ""}
             <input type="number" min="1" max="${MAX_POMERIGGIO}" data-cambia="ore-pomeriggio" value="${i.orePomeriggio}">
           </label>
+          <label class="spunta"><input type="checkbox" data-cambia="mensa" ${i.mensa ? "checked" : ""}>
+            <span>La prima ora del pomeriggio è la <b>mensa</b>, con un docente in sorveglianza</span></label>
           <fieldset class="campo">
             <legend>Giorni di rientro</legend>
             ${i.giorni.map((g) => `<label class="spunta in-riga"><input type="checkbox" data-cambia="rientro-scuola" data-giorno="${g}"
@@ -261,7 +264,12 @@ function disegnaScuola() {
           <p class="nota">Una classe a prolungato fa ${i.ore * i.giorni.length + i.orePomeriggio * i.giorniRientro.length} ore
             (${i.ore * i.giorni.length} al mattino + ${i.orePomeriggio * i.giorniRientro.length} nei rientri), una a tempo normale
             ${i.ore * i.giorni.length}. Quali classi fanno il prolungato, ed eventuali giorni diversi per una classe,
-            si scelgono nella scheda <b>Classi</b>. La mensa non è un'ora di lezione: il pomeriggio comincia dopo.</p>
+            si scelgono nella scheda <b>Classi</b>.</p>
+          <p class="nota">${i.mensa
+            ? `La mensa è un'ora come le altre: nella scheda <b>Cattedre</b> si aggiunge, per ogni classe a prolungato,
+              la materia «${MATERIA_MENSA}» con il docente che sorveglia, un'ora per ogni rientro. FET la mette
+              sempre alla ${nomeOra(oraMensa(i))} dei giorni di rientro.`
+            : "La mensa non è contata tra le ore: il pomeriggio comincia dopo."}</p>
         </div>` : ""}
         <label class="campo">Nome della scuola (facoltativo, compare nell'orario stampato da FET)
           <input type="text" data-cambia="scuola" value="${esc(i.scuola)}" maxlength="80" placeholder="Scuola secondaria di primo grado">
@@ -488,7 +496,7 @@ function disegnaCattedre() {
           <label class="spunta"><input type="checkbox" name="insieme" ${modulo.insieme ? "checked" : ""}>
             Le classi scelte fanno lezione <b>insieme</b>, nella stessa ora (classi aperte, laboratori, gruppi)</label>
         </details>
-        <datalist id="materie">${MATERIE.map((m) => `<option value="${esc(m)}">`).join("")}</datalist>
+        <datalist id="materie">${[...MATERIE, ...(conMensa(imp()) ? [MATERIA_MENSA] : [])].map((m) => `<option value="${esc(m)}">`).join("")}</datalist>
         <div class="azioni"><button type="submit">Aggiungi</button>
           <span class="nota">Una riga per classe: «Matematica, 6 ore, 1A 2A 3A» sono tre lezioni da 6 ore.</span></div>
       </form>
@@ -709,6 +717,7 @@ const modifiche = {
     }
   },
   "tempo-scuola"(el) { imp().prolungato = el.value === "prolungato"; },
+  mensa(el) { imp().mensa = el.checked; },
   "ore-pomeriggio"(el) {
     const n = Math.trunc(Number(el.value));
     if (n >= 1 && n <= MAX_POMERIGGIO) imp().orePomeriggio = n;

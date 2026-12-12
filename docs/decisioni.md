@@ -395,8 +395,18 @@ lei; quelle con giorni propri li tengono.
 Per FET la giornata è lunga quanto il mattino più il pomeriggio; i pomeriggi
 senza rientro diventano ore in cui la classe non è disponibile, calcolate dalla
 pagina e non salvate tra le chiusure a mano: se cambiano i rientri, cambiano da
-sole. La mensa non è un'ora della griglia: il pomeriggio comincia dopo, e così la
-regola «niente ore buche per le classi» resta vera anche nei giorni di rientro.
+sole.
+
+La mensa invece è un'ora della griglia: la prima del pomeriggio, compresa nelle
+ore del pomeriggio e nelle 36 della classe, perché serve un docente in
+sorveglianza con la classe e quell'ora va nel suo orario. Si inserisce come una
+cattedra con la materia «Mensa», un'ora per rientro; per FET ogni ora di mensa
+può cominciare solo alla prima ora del pomeriggio di un giorno di rientro delle
+sue classi (*ConstraintActivityPreferredStartingTimes*). Avere tante ore di mensa
+quanti sono i rientri basta a occupare tutte quelle caselle, dato che una classe
+non può stare in due lezioni nella stessa ora: per questo la pagina lo controlla
+e dà errore se i conti non tornano. Chi non conta la mensa tra le ore toglie la
+spunta e il pomeriggio comincia dopo, senza ora di mensa.
 
 ## Orario: solo gli spazi condivisi
 

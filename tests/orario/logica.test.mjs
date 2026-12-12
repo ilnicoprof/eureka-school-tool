@@ -12,6 +12,7 @@ import {
   aggiungiNomi, aggiungiCattedra, controlla, generaFet, attivita, nomeFileFet, riepilogo,
   oreDiSpazio, postiSpazio, auleDi, settimanaLunga, SETTIMANA_CORTA,
   oreGiorno, pomeriggiChiusi, chiuseClasse, cambiaRientriScuola, cambiaTempo, aTempoProlungato,
+  diMensa,
 } from "../../web/orario/logica.js";
 
 // Una scuola minima: due classi da 4 ore (2 giorni × 2 ore), due docenti.
@@ -300,7 +301,7 @@ test("i dati salvati tornano uguali, quelli rovinati si riparano", () => {
     regole: { bucheDocenti: { max: "7", attiva: 0 } },
   });
   assert.deepEqual(strani.impostazioni, {
-    scuola: "", giorni: SETTIMANA_CORTA, ore: 6, prolungato: false, orePomeriggio: 3, giorniRientro: [],
+    scuola: "", giorni: SETTIMANA_CORTA, ore: 6, prolungato: false, orePomeriggio: 3, giorniRientro: [], mensa: true,
   });
   assert.deepEqual(strani.classi, [{ nome: "1A", chiuse: [], prolungato: false, rientri: [] }]);
   assert.deepEqual(strani.docenti, [{ nome: "X", giornoLibero: "", chiuse: ["lun-1"] }]);
@@ -450,7 +451,8 @@ test("tempo prolungato: controlli e file per FET", () => {
   cambiaTempo(dati, terza, true);
   let { errori, avvisi } = controlla(dati);
   assert.ok(avvisi.includes("3A: 30 ore di lezione su 36 ore di scuola. Senza ore buche, 6 ore resteranno libere in fondo a qualche giornata."), avvisi);
-  aggiungiCattedra(dati, { materia: "Laboratorio", docenti: ["P. F."], classi: ["3A"], ore: 6, divisione: "3+3" });
+  aggiungiCattedra(dati, { materia: "Laboratorio", docenti: ["P. F."], classi: ["3A"], ore: 4, divisione: "2+2" });
+  aggiungiCattedra(dati, { materia: "Mensa", docenti: ["A. V."], classi: ["3A"], ore: 2 });
   ({ errori, avvisi } = controlla(dati));
   assert.deepEqual(errori, []);
   assert.deepEqual(avvisi, []);
@@ -461,6 +463,36 @@ test("tempo prolungato: controlli e file per FET", () => {
   assert.equal(classi.length, 3, "anche le classi senza chiusure a mano hanno i pomeriggi chiusi");
   assert.match(classi[0], /<Students>1A<\/Students>\n\t<Number_of_Not_Available_Times>15</);
   assert.match(classi[2], /<Students>3A<\/Students>\n\t<Number_of_Not_Available_Times>9</);
+  const mensa = blocchi(fet, "ConstraintActivityPreferredStartingTimes");
+  assert.equal(mensa.length, 2, "un vincolo per ciascuna delle due ore di mensa");
+  for (const v of mensa) {
+    assert.match(v, /<Number_of_Preferred_Starting_Times>2</);
+    assert.match(v, /<Preferred_Starting_Day>Lunedì<\/Preferred_Starting_Day>\n\t\t<Preferred_Starting_Hour>7ª</);
+    assert.match(v, /<Preferred_Starting_Day>Mercoledì<\/Preferred_Starting_Day>\n\t\t<Preferred_Starting_Hour>7ª</);
+  }
   terza.rientri = [];
   assert.ok(controlla(dati).avvisi.some((a) => a.startsWith("3A è a tempo prolungato ma non ha giorni di rientro")));
+});
+
+test("mensa: un'ora per rientro, con un docente, solo per il prolungato", () => {
+  const dati = conProlungato();
+  const terza = dati.classi[2];
+  cambiaTempo(dati, terza, true);
+  const errori = () => controlla(dati).errori;
+  assert.ok(errori().includes("3A: 2 rientri ma 0 ore di mensa. Nella scheda Cattedre aggiungi la materia «Mensa» "
+    + "con il docente che sorveglia, un'ora per ogni rientro."), errori());
+  aggiungiCattedra(dati, { materia: "mensa", docenti: ["A. V."], classi: ["3A"], ore: 3 });
+  const lezione = dati.lezioni.at(-1);
+  assert.ok(diMensa(dati, lezione), "la materia si riconosce anche in minuscolo");
+  assert.deepEqual(divisioneDi(lezione, dati), [1, 1, 1], "sempre un'ora alla volta");
+  assert.ok(errori().includes("3A: 3 ore di mensa ma solo 2 rientri: la mensa è una sola ora per rientro."));
+  lezione.ore = 2;
+  assert.ok(!errori().some((e) => e.includes("mensa")));
+  lezione.classi.push("1A");
+  assert.ok(errori().includes("mensa in 3A, 1A: 1A è a tempo normale e non ha la mensa."));
+  // Senza la mensa nelle impostazioni, «Mensa» è una materia come le altre.
+  dati.impostazioni.mensa = false;
+  assert.equal(diMensa(dati, lezione), false);
+  assert.ok(!errori().some((e) => e.includes("mensa")));
+  assert.doesNotMatch(generaFet(dati), /ConstraintActivityPreferredStartingTimes/);
 });

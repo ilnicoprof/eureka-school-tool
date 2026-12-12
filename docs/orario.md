@@ -22,8 +22,10 @@ che cosa sa gestire e che cosa serve. Poi le schede numerate, in ordine.
    in quasi tutte le medie) o **lunga** (anche il sabato); con la settimana corta
    non esiste il giorno libero dei docenti, e la pagina non lo propone. Poi le ore
    del mattino e il **tempo scuola**: *solo tempo normale* oppure *anche tempo
-   prolungato*. Con il prolungato si indicano le ore del pomeriggio (dopo la mensa,
-   che non è un'ora di lezione) e i giorni di rientro abituali.
+   prolungato*. Con il prolungato si indicano le ore del pomeriggio, i giorni di
+   rientro abituali e se la prima ora del pomeriggio è la **mensa** (di base sì):
+   in quel caso la mensa è un'ora come le altre, compresa nelle ore del pomeriggio
+   e nelle 36 della classe, con un docente in sorveglianza.
 2. **Classi**: si scrivono o si incollano (una per riga); se la scuola ha il
    prolungato, si può spuntare *a tempo prolungato* prima di aggiungerle. Per ogni
    classe si sceglie **tempo normale** o **tempo prolungato**: le classi a
@@ -60,6 +62,12 @@ che cosa sa gestire e che cosa serve. Poi le schede numerate, in ordine.
      classe);
    - **classi insieme**: le classi scelte fanno una sola lezione nella stessa ora
      (classi aperte, laboratori, gruppi).
+
+   Con la mensa, per ogni classe a prolungato si aggiunge la materia **Mensa**
+   con il docente che sorveglia, un'ora per ogni rientro (due rientri, due ore).
+   Se a sorvegliare sono docenti diversi nei vari giorni, si aggiunge una cattedra
+   «Mensa» da un'ora per ciascuno. FET la mette sempre alla prima ora del
+   pomeriggio di un giorno di rientro; le ore contano tra quelle del docente.
 
    La **divisione** dice come spezzare le ore nella settimana: «2+2+1+1» sono due
    lezioni da due ore e due da un'ora; «2» per Arte è un blocco unico di due ore.

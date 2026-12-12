@@ -34,14 +34,16 @@ if (process.argv[1] === "sabato") {
   dati.spazi[0].posti = 2;
 }
 if (process.argv[1] === "prolungato") {
-  // 3A a tempo prolungato: rientri lunedì e mercoledì, 3 ore dopo la mensa, 36 ore.
+  // 3A a tempo prolungato: rientri lunedì e mercoledì, 3 ore di pomeriggio (la prima
+  // è la mensa, con A. V. in sorveglianza), 36 ore.
   Object.assign(dati.impostazioni, { prolungato: true, orePomeriggio: 3, giorniRientro: ["lun", "mer"] });
   const terza = dati.classi.find((c) => c.nome === "3A");
   terza.prolungato = true;
   terza.rientri = ["lun", "mer"];
   dati.lezioni.push(
-    { materia: "Laboratorio scientifico", docenti: ["A. V."], classi: ["3A"], ore: 3, divisione: "3", spazio: "" },
-    { materia: "Laboratorio di italiano", docenti: ["L. B."], classi: ["3A"], ore: 3, divisione: "3", spazio: "" },
+    { materia: "Laboratorio scientifico", docenti: ["A. V."], classi: ["3A"], ore: 2, divisione: "2", spazio: "" },
+    { materia: "Laboratorio di italiano", docenti: ["L. B."], classi: ["3A"], ore: 2, divisione: "2", spazio: "" },
+    { materia: "Mensa", docenti: ["A. V."], classi: ["3A"], ore: 2, divisione: "", spazio: "" },
   );
 }
 process.stdout.write(generaFet(dati));
@@ -178,6 +180,12 @@ def controlla_orario(testo_fet, testo_risultato):
             ammesse = {x.text for x in v.findall("Preferred_Room")}
             if aula_di.get(id_) not in ammesse:
                 errori.append(f"l'attività {id_} è in {aula_di.get(id_)!r}, non in {sorted(ammesse)}")
+        elif tipo == "ConstraintActivityPreferredStartingTimes":
+            id_ = v.findtext("Activity_Id")
+            ammessi = {(t.findtext("Preferred_Starting_Day"), t.findtext("Preferred_Starting_Hour"))
+                       for t in v.findall("Preferred_Starting_Time")}
+            if posto.get(id_) not in ammessi:
+                errori.append(f"l'attività {id_} comincia in {posto.get(id_)}, non in {sorted(ammessi)}")
         elif tipo == "ConstraintMinDaysBetweenActivities":
             ids = [x.text for x in v.findall("Activity_Id")]
             usati = [posto[i][0] for i in ids if i in posto]
@@ -209,6 +217,7 @@ class TestOrarioConFet(unittest.TestCase):
         self.assertIn("<ConstraintRoomNotAvailableTimes>", fet)
         if variante == "prolungato":
             self.assertIn("<Number_of_Hours>9</Number_of_Hours>", fet)
+            self.assertIn("<ConstraintActivityPreferredStartingTimes>", fet)
         if variante == "sabato":
             self.assertIn("<ConstraintTeacherMaxDaysPerWeek>", fet)
             self.assertIn("<Name>Sabato</Name>", fet)

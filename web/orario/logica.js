@@ -32,6 +32,11 @@ export const MATERIE = [
   "Religione / Alternativa", "Strumento", "Sostegno",
 ];
 
+// Con il tempo prolungato la prima ora del pomeriggio può essere la mensa: un'ora
+// della classe, con un docente in sorveglianza. Si inserisce come una cattedra con
+// questa materia, un'ora per ogni rientro.
+export const MATERIA_MENSA = "Mensa";
+
 // ---------------------------------------------------------------------------
 // Dati
 
@@ -52,9 +57,10 @@ export function datiVuoti() {
     versione: 1,
     // ore: quelle del mattino. Con il tempo prolungato si aggiungono le ore del
     // pomeriggio, solo nei giorni di rientro e solo per le classi a prolungato.
+    // mensa: la prima ora del pomeriggio è la mensa, compresa nelle ore del pomeriggio.
     impostazioni: {
       scuola: "", giorni: [...SETTIMANA_CORTA], ore: 6,
-      prolungato: false, orePomeriggio: 3, giorniRientro: [],
+      prolungato: false, orePomeriggio: 3, giorniRientro: [], mensa: true,
     },
     classi: [],
     docenti: [],
@@ -83,6 +89,7 @@ export function normalizzaDati(grezzi) {
     ore: intero(i.ore, 1, MAX_ORE, 6),
     prolungato: !!i.prolungato,
     orePomeriggio: intero(i.orePomeriggio, 1, MAX_POMERIGGIO, 3),
+    mensa: i.mensa === undefined ? true : !!i.mensa,
     giorniRientro: GIORNI.filter((g) => elenco(i.giorniRientro).includes(g)),
   };
   const slotValidi = (v) => elenco(v).filter((s) => /^(lun|mar|mer|gio|ven|sab)-\d+$/.test(s));
@@ -179,6 +186,11 @@ export const nomeOra = (n) => `${n}ª`;
 // ha il tempo prolungato.
 export const oreGiorno = (imp) => imp.ore + (imp.prolungato ? imp.orePomeriggio : 0);
 export const diPomeriggio = (imp, ora) => imp.prolungato && ora > imp.ore;
+export const conMensa = (imp) => imp.prolungato && imp.mensa;
+export const oraMensa = (imp) => imp.ore + 1;
+// Una lezione è di mensa se la scuola ha la mensa e la materia si chiama «Mensa».
+export const diMensa = (dati, lezione) => conMensa(dati.impostazioni)
+  && lezione.materia.trim().toLowerCase() === MATERIA_MENSA.toLowerCase();
 
 // Caselle della settimana in cui la scuola fa lezione.
 export function slotSettimana(imp) {
@@ -236,6 +248,8 @@ export function giorniUtili(dati, lezione) {
 }
 
 export function divisioneDi(lezione, dati) {
+  // La mensa è sempre un'ora al giorno.
+  if (diMensa(dati, lezione)) return Array(lezione.ore).fill(1);
   if (lezione.divisione) return leggiDivisione(lezione.divisione);
   return divisioneAutomatica(lezione.ore, giorniUtili(dati, lezione));
 }
@@ -456,6 +470,13 @@ export function controlla(dati) {
     const somma = parti.reduce((a, b) => a + b, 0);
     if (somma !== l.ore) errori.push(`${chi}: la divisione ${formattaDivisione(parti)} fa ${somma} ore, non ${l.ore}.`);
     if (Math.max(...parti) > oreGiorno(imp)) errori.push(`${chi}: una lezione da ${Math.max(...parti)} ore non sta in una giornata di ${oreGiorno(imp)}.`);
+    if (diMensa(dati, l)) {
+      for (const nome of l.classi) {
+        const c = dati.classi.find((x) => x.nome === nome);
+        if (c && !aTempoProlungato(dati, c)) errori.push(`${chi}: ${nome} è a tempo normale e non ha la mensa.`);
+      }
+      return;
+    }
     const giorni = giorniUtili(dati, l);
     if (r.giorniDiversi.attiva && parti.length > giorni) {
       const testo = `${chi}: ${parti.length} lezioni (${formattaDivisione(parti)}) in ${giorni} giorni: `
@@ -470,6 +491,17 @@ export function controlla(dati) {
     const posti = postiClasse(dati, c);
     if (aTempoProlungato(dati, c) && !c.rientri.some((g) => imp.giorni.includes(g))) {
       avvisi.push(`${c.nome} è a tempo prolungato ma non ha giorni di rientro: scegli quali nella scheda Classi.`);
+    }
+    // Un'ora di mensa per ogni rientro: così ogni prima ora del pomeriggio è la mensa.
+    if (aTempoProlungato(dati, c) && conMensa(imp)) {
+      const rientri = c.rientri.filter((g) => imp.giorni.includes(g)).length;
+      const mensa = dati.lezioni.filter((l) => diMensa(dati, l) && l.classi.includes(c.nome)).reduce((s, l) => s + l.ore, 0);
+      if (mensa < rientri) {
+        errori.push(`${c.nome}: ${rientri} rientri ma ${mensa} ore di mensa. Nella scheda Cattedre aggiungi la materia `
+          + `«${MATERIA_MENSA}» con il docente che sorveglia, un'ora per ogni rientro.`);
+      } else if (mensa > rientri) {
+        errori.push(`${c.nome}: ${mensa} ore di mensa ma solo ${rientri} rientri: la mensa è una sola ora per rientro.`);
+      }
     }
     if (ore > posti) errori.push(`${c.nome}: ${ore} ore di lezione ma solo ${posti} ore di scuola nella settimana.`);
     else if (ore < posti) {
@@ -635,9 +667,22 @@ export function generaFet(dati) {
   if (r.oreGiornoDocenti.attiva) {
     tempo.push(vincolo("ConstraintTeachersMaxHoursDaily", PESO_OBBLIGATORIO, [tag("Maximum_Hours_Daily", r.oreGiornoDocenti.max)]));
   }
+  // La mensa cade alla prima ora del pomeriggio, in un giorno di rientro delle sue classi.
+  for (const { lezione: l, ids } of gruppi) {
+    if (!diMensa(dati, l)) continue;
+    const classi = l.classi.map((n) => dati.classi.find((c) => c.nome === n)).filter(Boolean);
+    const giorni = imp.giorni.filter((g) => classi.every((c) => c.rientri.includes(g)));
+    for (const id of ids) {
+      tempo.push(vincolo("ConstraintActivityPreferredStartingTimes", 100, [
+        tag("Activity_Id", id), tag("Number_of_Preferred_Starting_Times", giorni.length),
+        ...giorni.flatMap((g) => ["\t<Preferred_Starting_Time>", tag("Preferred_Starting_Day", NOMI_GIORNI[g], "\t\t"),
+          tag("Preferred_Starting_Hour", nomeOra(oraMensa(imp)), "\t\t"), "\t</Preferred_Starting_Time>"]),
+      ]));
+    }
+  }
   if (r.giorniDiversi.attiva) {
-    for (const { ids } of gruppi) {
-      if (ids.length < 2) continue;
+    for (const { lezione: l, ids } of gruppi) {
+      if (ids.length < 2 || diMensa(dati, l)) continue;
       tempo.push(vincolo("ConstraintMinDaysBetweenActivities", peso(r.giorniDiversi.obbligatoria), [
         tag("Consecutive_If_Same_Day", "true"), tag("Number_of_Activities", ids.length),
         ...ids.map((x) => tag("Activity_Id", x)), tag("MinDays", 1),
