@@ -5,21 +5,110 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Eureka! School Tool</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem;
-           color: #1d2330; line-height: 1.5; }
-    a { color: #1f5fbf; }
-    li { margin: .6rem 0; }
-  </style>
+  <link rel="preload" href="comune/font/baloo2.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="comune/eureka.css?v=__VERSIONE__">
+  <link rel="stylesheet" href="stile.css?v=__VERSIONE__">
 </head>
 <body>
-  <h1>Eureka! School Tool</h1>
-  <p>Mini app per la vita scolastica.</p>
-  <ul>
-    <li><a href="sostituzioni/">Sostituzioni</a>: proposta dei docenti sostituti a partire
-      da orario, ore da recuperare e assenti del giorno. I dati restano nel tuo browser.</li>
-    <li><a href="residui/">Residui</a>: quante ore devi recuperare se le tue ore durano
-      55 minuti invece di 60, nella settimana e nell'anno, e quante ne hai già recuperate.</li>
-  </ul>
+  <header class="testata">
+    <div class="titolo">
+      <svg viewBox="0 0 52 52" aria-hidden="true">
+        <path d="M26 6v-3M10 12 8 10M42 12l2-2M6 26H3M46 26h3" stroke="var(--inchiostro)" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M26 9a15 15 0 0 0-9 27c2 1.6 3 3.4 3 5.5h12c0-2.1 1-3.9 3-5.5a15 15 0 0 0-9-27Z" fill="var(--giallo)" stroke="var(--inchiostro)" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M20.5 31l2.75-4 2.75 4 2.75-4 2.75 4" fill="none" stroke="var(--inchiostro)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="19.5" y="41.5" width="13" height="7" rx="2.5" fill="var(--azzurro)" stroke="var(--inchiostro)" stroke-width="2.5"/>
+      </svg>
+      <h1>Eureka!&nbsp;<span class="evidenzia">School Tool</span></h1>
+    </div>
+    <p class="sottotitolo">Piccoli attrezzi per la vita di scuola: tu pensa alla lezione, ai conti pensano loro.</p>
+  </header>
+
+  <main>
+    <h2 class="titoletto">Le mini app</h2>
+    <div class="vetrina">
+      <a class="app giallo" href="sostituzioni/">
+        <svg viewBox="0 0 52 52" aria-hidden="true">
+          <rect x="3" y="5" width="40" height="44" rx="6" fill="var(--giallo)" stroke="var(--inchiostro)" stroke-width="2.5"/>
+          <path d="M11 16h18M11 24h12M11 32h8" stroke="var(--inchiostro)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="36" cy="35" r="12" fill="var(--azzurro)" stroke="var(--inchiostro)" stroke-width="2.5"/>
+          <path d="M36 28v7l5 3" fill="none" stroke="var(--inchiostro)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h3>Sostituzioni</h3>
+        <p class="domanda">Chi copre l'ora?</p>
+        <p>Inserisci gli assenti del giorno: dall'orario e dalle ore da recuperare
+          arriva una proposta di sostituti, ora per ora, con il motivo di ogni scelta.</p>
+        <span class="etichetta">nel browser</span>
+        <span class="vai">Apri →</span>
+      </a>
+
+      <a class="app verde" href="residui/">
+        <svg viewBox="0 0 52 52" aria-hidden="true">
+          <circle cx="24" cy="27" r="20" fill="var(--biglietto)" stroke="var(--inchiostro)" stroke-width="2.5"/>
+          <path d="M24 27 L24 7 A20 20 0 0 1 35.8 10.8 Z" fill="var(--giallo)" stroke="var(--inchiostro)" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M24 27v-12M24 27l8 5" stroke="var(--inchiostro)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="40" cy="40" r="9" fill="var(--verde)" stroke="var(--inchiostro)" stroke-width="2.5"/>
+          <path d="M36 40h8M40 36v8" stroke="var(--inchiostro)" stroke-width="2.5" stroke-linecap="round"/>
+        </svg>
+        <h3>Residui</h3>
+        <p class="domanda">Cinque minuti oggi, cinque domani…</p>
+        <p>Se le tue ore durano 55 minuti invece di 60, quanto devi recuperare nella
+          settimana e nell'anno? E quanto hai già recuperato?</p>
+        <span class="etichetta">nel browser</span>
+        <span class="vai">Apri →</span>
+      </a>
+
+      <a class="app azzurro" id="link-circolari" href="#circolari">
+        <svg viewBox="0 0 52 52" aria-hidden="true">
+          <path d="M8 6h22l8 8v30H8Z" fill="var(--biglietto)" stroke="var(--inchiostro)" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M30 6v8h8M14 22h16M14 29h12" fill="none" stroke="var(--inchiostro)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="37" cy="38" r="11" fill="var(--azzurro)" stroke="var(--inchiostro)" stroke-width="2.5"/>
+          <path d="M31.5 38.5 43 33.5l-2.5 10-3.5-3-2 2.5v-4Z" fill="var(--biglietto)" stroke="var(--inchiostro)" stroke-width="2" stroke-linejoin="round"/>
+        </svg>
+        <h3>Circolari</h3>
+        <p class="domanda">È uscita una circolare?</p>
+        <p>Un bot controlla il sito della scuola e ti avvisa su Telegram appena viene
+          pubblicata una circolare nuova. Niente più giri sul sito a vuoto.</p>
+        <span class="etichetta">su Telegram</span>
+        <span class="vai">Come si attiva →</span>
+      </a>
+
+      <div class="app prossima">
+        <h3>La prossima?</h3>
+        <p class="nota-mano">Ogni mini app nasce da un bisogno vero di chi lavora a scuola.
+          C'è qualcosa che ti fa perdere tempo ogni settimana?</p>
+      </div>
+    </div>
+
+    <section class="pannello riservatezza" aria-labelledby="titolo-riservatezza">
+      <h2 id="titolo-riservatezza">I dati restano tuoi</h2>
+      <ul class="punti">
+        <li><b>Niente server.</b> Sostituzioni e Residui lavorano nel tuo browser:
+          orari, assenze e ore da recuperare non vengono inviati a nessuno.</li>
+        <li><b>Backup in un file.</b> Ogni mini app ti fa salvare i dati in un file,
+          da tenere dove vuoi, per esempio sul Drive della scuola.</li>
+        <li><b>Solo dati pubblici fuori.</b> Il bot delle circolari legge titolo, data e
+          link dal sito, come chiunque senza login: il contenuto resta protetto.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="piede">
+    Strumento indipendente, non un servizio ufficiale della scuola: fa fede quanto
+    deliberato e pubblicato dall'istituto.
+    <span id="codice" hidden>· <a id="link-codice" href="#">Il codice è aperto, su GitHub</a></span>
+  </footer>
+
+  <script>
+    // Su GitHub Pages l'indirizzo è <utente>.github.io/<repository>/: da lì si ricava
+    // il repository, così ogni scuola che copia il progetto punta al proprio.
+    (function () {
+      var host = location.hostname, parti = location.pathname.split("/").filter(Boolean);
+      if (!/\.github\.io$/.test(host) || !parti.length) return;
+      var repo = "https://github.com/" + host.split(".")[0] + "/" + parti[0];
+      document.getElementById("link-codice").href = repo;
+      document.getElementById("codice").hidden = false;
+      document.getElementById("link-circolari").href = repo + "/blob/main/docs/configurazione.md";
+    })();
+  </script>
 </body>
 </html>

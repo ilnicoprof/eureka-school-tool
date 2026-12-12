@@ -1,0 +1,77 @@
+/* Stile della pagina principale. La base comune (colori, caratteri, bigliettini)
+   è in web/comune/eureka.css. */
+
+.testata { padding-top: 34px; }
+.titolo svg { width: 58px; height: 58px; }
+.sottotitolo { margin-top: 4px; }
+main { padding-top: 26px; }
+
+.titoletto { font-size: 1.6rem; margin-bottom: 1rem; }
+.titoletto::after {
+  content: ""; display: block; width: 4.5rem; height: 6px; margin-top: 4px;
+  background: var(--evidenziatore); border-radius: 999px;
+}
+
+/* Vetrina: un bigliettino per mini app, appena storto come su una bacheca */
+.vetrina {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
+  gap: 22px; margin-bottom: 30px;
+}
+.app {
+  position: relative; display: flex; flex-direction: column; gap: .35rem;
+  color: var(--inchiostro); text-decoration: none;
+  background: var(--biglietto); border: 2px solid var(--inchiostro);
+  border-radius: 6px 6px 22px 6px; padding: 18px 18px 16px;
+  box-shadow: 4px 4px 0 var(--inchiostro);
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.app::before {  /* striscia di colore in cima, come un post-it */
+  content: ""; position: absolute; inset: -2px -2px auto -2px; height: 12px;
+  border: 2px solid var(--inchiostro); border-radius: 6px 6px 0 0; background: var(--colore);
+}
+.app.giallo  { --colore: var(--giallo);  transform: rotate(-.8deg); }
+.app.verde   { --colore: var(--verde);   transform: rotate(.6deg); }
+.app.azzurro { --colore: var(--azzurro); transform: rotate(-.4deg); }
+a.app:hover, a.app:focus-visible {
+  transform: rotate(0) translate(-2px, -3px); box-shadow: 7px 7px 0 var(--inchiostro);
+  outline: none;
+}
+a.app:focus-visible { box-shadow: 7px 7px 0 var(--accento); }
+.app svg { width: 52px; height: 52px; margin-top: 8px; }
+.app h3 { font-size: 1.55rem; font-weight: 800; margin: .2rem 0 0; }
+.app p { margin: 0; }
+.app .domanda { font-family: var(--f-mano); font-size: 1.25rem; color: var(--tenue); line-height: 1.2; }
+.app .etichetta { align-self: flex-start; margin-top: auto; }
+.app.giallo .etichetta  { background: var(--giallo);  color: var(--giallo-testo); }
+.app.verde .etichetta   { background: var(--verde);   color: var(--verde-testo); }
+.app.azzurro .etichetta { background: var(--azzurro); color: var(--azzurro-testo); }
+.app .vai {
+  position: absolute; right: 16px; bottom: 14px;
+  font-family: var(--f-titoli); font-weight: 800; color: var(--accento);
+}
+.app.prossima {
+  justify-content: center; text-align: center; background: transparent;
+  border-style: dashed; border-color: var(--tenue); box-shadow: none; color: var(--tenue);
+}
+.app.prossima::before { display: none; }
+.app.prossima h3 { color: var(--tenue); }
+
+/* Riquadro sulla riservatezza */
+.punti { list-style: none; margin: 0; padding: 0; display: grid; gap: .7rem; }
+.punti li { position: relative; padding-left: 2rem; }
+.punti li::before {
+  content: "✓"; position: absolute; left: 0; top: .05rem; width: 1.4rem; height: 1.4rem;
+  display: grid; place-items: center; font-weight: 800; font-size: .85rem;
+  background: var(--verde); color: var(--verde-testo);
+  border: 2px solid var(--inchiostro); border-radius: 50%;
+}
+
+.piede a { color: var(--accento); }
+
+@media (prefers-reduced-motion: reduce) {
+  .app { transform: none !important; transition: none; }
+}
+@media (max-width: 560px) {
+  .titolo svg { width: 46px; height: 46px; }
+  .app .vai { position: static; margin-top: .3rem; }
+}
