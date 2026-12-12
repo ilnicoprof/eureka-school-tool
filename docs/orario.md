@@ -37,6 +37,13 @@ che cosa sa gestire e che cosa serve. Poi le schede numerate, in ordine.
    conto *ore assegnate / ore di scuola*: verde se tornano, giallo se ne mancano,
    rosso se sono troppe.
 3. **Docenti**: come le classi. Per ognuno:
+   - **ore di servizio**: 18 per la cattedra intera, meno per uno spezzone (per
+     esempio 9). Si possono scrivere già quando si aggiungono i docenti (il campo
+     vale per tutti i nomi incollati insieme) e cambiare nella tabella. Accanto,
+     le ore già assegnate nelle cattedre: verde se ci arrivano, giallo se ne
+     mancano, rosso se sono di più. Lo stesso conto compare nel menu dei docenti
+     della scheda *Cattedre* («M. R. · 12/18 ore»). Lasciando il campo vuoto, il
+     conto non si fa;
    - **disponibilità**: le ore in cui non può fare lezione (✕), per esempio uno
      spezzone che il giovedì insegna in un'altra scuola, o un part-time che il
      venerdì non c'è. Un clic sul nome del giorno chiude o riapre tutto il giorno;

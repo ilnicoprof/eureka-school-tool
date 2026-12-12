@@ -13,6 +13,10 @@ export const NOMI_GIORNI = {
 export const MAX_ORE = 10;
 export const MAX_POSTI = 6;
 export const MAX_POMERIGGIO = 4;
+// Ore di servizio di un docente: 18 la cattedra intera, meno per uno spezzone;
+// 0 vuol dire «non indicate». Fino a 24 con le ore eccedenti.
+export const MAX_SERVIZIO = 24;
+export const ORE_CATTEDRA = 18;
 
 // La settimana si sceglie all'inizio: corta (da lunedì a venerdì, quasi tutte le
 // medie) o lunga (anche il sabato).
@@ -103,6 +107,7 @@ export function normalizzaDati(grezzi) {
       nome: testo(d.nome, 40),
       giornoLibero: ["", "uno", ...GIORNI].includes(d.giornoLibero) ? d.giornoLibero : "",
       chiuse: slotValidi(d.chiuse),
+      oreServizio: intero(d.oreServizio, 0, MAX_SERVIZIO, 0),
     }));
   base.spazi = elenco(grezzi.spazi).filter((s) => testo(s?.nome))
     .map((s) => ({ nome: testo(s.nome, 40), posti: intero(s.posti, 1, MAX_POSTI, 1), chiuse: slotValidi(s.chiuse) }));
@@ -136,7 +141,7 @@ export function datiEsempio() {
   dati.classi = ["1A", "2A", "3A"].map((nome) => ({ nome, chiuse: [], prolungato: false, rientri: [] }));
   // Settimana corta, come in quasi tutte le medie: nessun giorno libero.
   const docenti = ["M. R.", "L. B.", "A. V.", "G. C.", "S. T.", "P. F.", "E. D.", "C. N.", "F. G.", "R. P.", "D. S."];
-  dati.docenti = docenti.map((nome) => ({ nome, giornoLibero: "", chiuse: [] }));
+  dati.docenti = docenti.map((nome) => ({ nome, giornoLibero: "", chiuse: [], oreServizio: 0 }));
   // C. N. è uno spezzone: insegna altrove il giovedì e il venerdì.
   dati.docenti.find((d) => d.nome === "C. N.").chiuse = [
     ...slotDelGiorno("gio", 6), ...slotDelGiorno("ven", 6),
@@ -171,8 +176,10 @@ export function datiEsempio() {
     materia: "Religione / Alternativa", docenti: ["R. P.", "D. S."], classi: [classe], ore: 1, divisione: "", spazio: "", giorni: [],
   })));
   // In 3A una compresenza: Tecnologia con il docente di sostegno.
-  dati.docenti.push({ nome: "B. M.", giornoLibero: "", chiuse: [] });
+  dati.docenti.push({ nome: "B. M.", giornoLibero: "", chiuse: [], oreServizio: 0 });
   dati.lezioni.find((l) => l.materia === "Tecnologia" && l.classi[0] === "3A").docenti.push("B. M.");
+  // Con tre sole classi nessuno arriva a 18 ore: le ore di servizio sono quelle assegnate.
+  for (const d of dati.docenti) d.oreServizio = oreDiDocente(dati, d.nome);
   return dati;
 }
 
@@ -404,7 +411,9 @@ const NUOVO = {
   classi: (nome, dati, { prolungato = false } = {}) => ({
     nome, chiuse: [], prolungato, rientri: prolungato ? [...dati.impostazioni.giorniRientro] : [],
   }),
-  docenti: (nome) => ({ nome, giornoLibero: "", chiuse: [] }),
+  docenti: (nome, dati, { oreServizio = ORE_CATTEDRA } = {}) => ({
+    nome, giornoLibero: "", chiuse: [], oreServizio: intero(oreServizio, 0, MAX_SERVIZIO, ORE_CATTEDRA),
+  }),
   spazi: (nome) => ({ nome, posti: 1, chiuse: [] }),
 };
 
@@ -552,6 +561,15 @@ export function controlla(dati) {
     const ore = oreDiDocente(dati, d.nome);
     const posti = postiDocente(dati, d);
     if (!ore) { avvisi.push(`${d.nome} non ha lezioni.`); continue; }
+    // Le ore di servizio: le lezioni assegnate dovrebbero arrivarci.
+    if (d.oreServizio && ore < d.oreServizio) {
+      const mancano = d.oreServizio - ore;
+      avvisi.push(`${d.nome}: ${ore} ore di lezione su ${d.oreServizio} di servizio: `
+        + `${mancano === 1 ? "manca un'ora" : `mancano ${mancano} ore`} (altre classi, mensa o ore a disposizione).`);
+    } else if (d.oreServizio && ore > d.oreServizio) {
+      avvisi.push(`${d.nome}: ${ore} ore di lezione ma ${d.oreServizio} di servizio: controlla le cattedre, `
+        + "a meno che siano ore eccedenti.");
+    }
     if (ore > posti.ore) {
       errori.push(`${d.nome}: ${ore} ore di lezione ma solo ${posti.ore} ore libere nella settimana`
         + `${giornoLiberoDi(dati, d) ? " (con il giorno libero)" : ""}.`);

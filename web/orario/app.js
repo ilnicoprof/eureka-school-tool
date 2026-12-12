@@ -2,7 +2,7 @@
 // Tutti i dati restano nel browser (localStorage) e nel file di backup.
 
 import {
-  GIORNI, NOMI_GIORNI, MAX_ORE, MAX_POSTI, MAX_POMERIGGIO, oreGiorno, diPomeriggio, pomeriggiChiusi,
+  GIORNI, NOMI_GIORNI, MAX_ORE, MAX_POSTI, MAX_POMERIGGIO, MAX_SERVIZIO, ORE_CATTEDRA, oreGiorno, diPomeriggio, pomeriggiChiusi,
   aTempoProlungato, cambiaRientriScuola, cambiaTempo, conMensa, oraMensa, MATERIA_MENSA, diMensa, giorniMensa, mensaDaCoprire, MATERIE, SETTIMANA_CORTA, SETTIMANA_LUNGA, settimanaLunga,
   datiVuoti, datiEsempio, normalizzaDati, slot, slotDelGiorno, nomeOra, chiuseValide,
   divisioneDi, formattaDivisione, conGiornoLibero, giornoLiberoDi, oreDiSpazio, postiSpazio, oreDiClasse, oreDiDocente, postiClasse, postiDocente,
@@ -363,7 +363,10 @@ function disegnaDocenti() {
     const scelte = [["", "nessuno"], ["uno", "uno qualsiasi"], ...giorni.map((g) => [g, NOMI_GIORNI[g].toLowerCase()])];
     return `<tr>
       <td><input type="text" class="nome" data-cambia="nome" data-tipo="docenti" data-i="${i}" value="${esc(d.nome)}" maxlength="40" aria-label="Nome del docente"></td>
-      <td>${contoOre(oreDiDocente(dati, d.nome), posti.ore)}</td>
+      <td><input type="number" class="numero" min="0" max="${MAX_SERVIZIO}" data-cambia="ore-servizio" data-i="${i}"
+        value="${d.oreServizio || ""}" placeholder="—" aria-label="Ore di servizio di ${esc(d.nome)}"></td>
+      <td>${d.oreServizio ? contoOre(oreDiDocente(dati, d.nome), d.oreServizio)
+        : `<span class="conto">${oreDiDocente(dati, d.nome)}</span>`}</td>
       ${settimanaLunga ? `<td><select data-cambia="giorno-libero" data-i="${i}" aria-label="Giorno libero di ${esc(d.nome)}">
         ${scelte.map(([v, t]) => `<option value="${v}" ${giornoLiberoDi(dati, d) === v ? "selected" : ""}>${t}</option>`).join("")}
       </select></td>` : ""}
@@ -379,10 +382,13 @@ function disegnaDocenti() {
   $("#docenti").innerHTML = `
     <div class="pannello">
       <h2>Docenti</h2>
-      ${aggiungiNomiHtml("docenti", "M. Rossi\nL. Bianchi", "Un docente per riga, oppure separati da virgole. Il nome compare così nell'orario.")}
+      ${aggiungiNomiHtml("docenti", "M. Rossi\nL. Bianchi", "Un docente per riga, oppure separati da virgole. Il nome compare così nell'orario.",
+        `<label class="servizio">ore di servizio <input type="number" class="numero" name="oreServizio" min="0" max="${MAX_SERVIZIO}"
+          value="${ORE_CATTEDRA}"></label>`)}
       ${dati.docenti.length ? `
         <div class="tabella-scorre"><table class="elenco">
-          <thead><tr><th>Docente</th><th title="Ore di lezione assegnate / ore in cui può insegnare">Ore</th>
+          <thead><tr><th>Docente</th><th title="18 la cattedra intera, meno per uno spezzone">Ore di servizio</th>
+            <th title="Ore di lezione assegnate / ore di servizio">Assegnate</th>
             ${settimanaLunga ? "<th>Giorno libero</th>" : ""}<th>Disponibilità</th><th></th></tr></thead>
           <tbody>${righe}</tbody>
         </table></div>
@@ -390,7 +396,10 @@ function disegnaDocenti() {
           ? `<p class="nota"><b>Giorno libero «uno qualsiasi»</b>: lo sceglie FET, quello che rende l'orario
             migliore. <b>Un giorno preciso</b>: quel giorno il docente non c'è, senza eccezioni.</p>`
           : `<p class="nota">Con la settimana corta non c'è giorno libero. Se un docente manca un giorno
-            intero (spezzone, part-time), apri la sua disponibilità e premi il nome del giorno.</p>`}` : ""}
+            intero (spezzone, part-time), apri la sua disponibilità e premi il nome del giorno.</p>`}
+        <p class="nota"><b>Ore di servizio</b>: 18 per la cattedra intera, meno per uno spezzone (per esempio 9).
+          Accanto, le ore già assegnate nelle cattedre: verde se arrivano alle ore di servizio, giallo se ne mancano,
+          rosso se sono di più. Lasciate vuoto per non fare il conto.</p>` : ""}
     </div>`;
 }
 
@@ -445,7 +454,8 @@ function disegnaCattedre() {
     return;
   }
   const opzioniDocenti = (scelto, vuota) => `<option value="">${vuota}</option>`
-    + dati.docenti.map((d) => `<option ${d.nome === scelto ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
+    + dati.docenti.map((d) => `<option value="${esc(d.nome)}" ${d.nome === scelto ? "selected" : ""}>${esc(d.nome)}`
+      + ` · ${oreDiDocente(dati, d.nome)}${d.oreServizio ? `/${d.oreServizio}` : ""} ore</option>`).join("");
   const opzioniSpazi = (scelto) => `<option value="">aula della classe</option>`
     + dati.spazi.map((s) => `<option ${s.nome === scelto ? "selected" : ""}>${esc(s.nome)}</option>`).join("");
   const docentiOrdinati = [...dati.docenti].sort((a, b) => a.nome.localeCompare(b.nome, "it"));
@@ -763,6 +773,10 @@ const modifiche = {
     l.giorni = GIORNI.filter((g) => scelti.has(g));
   },
   "spazio-lezione"(el) { dati.lezioni[Number(el.dataset.i)].spazio = el.value; },
+  "ore-servizio"(el) {
+    const n = el.value === "" ? 0 : Math.trunc(Number(el.value));
+    if (n >= 0 && n <= MAX_SERVIZIO) dati.docenti[Number(el.dataset.i)].oreServizio = n;
+  },
   "giorno-libero"(el) { dati.docenti[Number(el.dataset.i)].giornoLibero = el.value; },
   "ore-lezione"(el) {
     const l = dati.lezioni[Number(el.dataset.i)];
@@ -814,7 +828,10 @@ document.addEventListener("submit", (ev) => {
   ev.preventDefault();
   const f = new FormData(form);
   if (form.dataset.form === "nomi") {
-    const n = aggiungiNomi(dati, form.dataset.tipo, f.get("nomi"), { prolungato: f.get("prolungato") === "on" });
+    const n = aggiungiNomi(dati, form.dataset.tipo, f.get("nomi"), {
+      prolungato: f.get("prolungato") === "on",
+      oreServizio: f.get("oreServizio") === "" ? 0 : f.get("oreServizio") ?? undefined,
+    });
     if (!n) { alert("Nessun nome nuovo da aggiungere."); return; }
   } else if (form.dataset.form === "cattedra") {
     Object.assign(modulo, {
