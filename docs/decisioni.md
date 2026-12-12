@@ -381,6 +381,46 @@ sole possibilità: da lunedì a venerdì o da lunedì a sabato. Le caselle giorn
 giorno permettevano settimane che nessuna scuola fa, e la differenza che conta
 (c'è o no il giorno libero) non si vedeva.
 
+## Orario: il tempo prolungato si sceglie, i pomeriggi li chiude la pagina
+
+Nella stessa scuola convivono classi a tempo normale (30 ore) e a tempo
+prolungato (36), e il prolungato rientra solo alcuni pomeriggi, non sempre gli
+stessi per tutte le classi. Segnare a mano i pomeriggi chiusi di ogni classe era
+lungo e facile da sbagliare. Ora la scheda *Scuola* chiede se c'è il prolungato,
+quante ore ha il pomeriggio e i giorni di rientro abituali; nella scheda *Classi*
+ogni classe è a tempo normale o prolungato, e una classe a prolungato può avere
+giorni suoi. Le classi che seguono i giorni della scuola li cambiano insieme a
+lei; quelle con giorni propri li tengono.
+
+Per FET la giornata è lunga quanto il mattino più il pomeriggio; i pomeriggi
+senza rientro diventano ore in cui la classe non è disponibile, calcolate dalla
+pagina e non salvate tra le chiusure a mano: se cambiano i rientri, cambiano da
+sole.
+
+La mensa invece è un'ora della griglia: la prima del pomeriggio, compresa nelle
+ore del pomeriggio e nelle 36 della classe, perché serve un docente in
+sorveglianza con la classe e quell'ora va nel suo orario. Si inserisce come una
+cattedra con la materia «Mensa», un'ora per rientro; per FET ogni ora di mensa
+può cominciare solo alla prima ora del pomeriggio di un giorno di rientro delle
+sue classi (*ConstraintActivityPreferredStartingTimes*). Avere tante ore di mensa
+quanti sono i rientri basta a occupare tutte quelle caselle, dato che una classe
+non può stare in due lezioni nella stessa ora: per questo la pagina lo controlla
+e dà errore se i conti non tornano. Spesso chi fa la mensa e in quale giorno è
+già deciso: per questo una cattedra «Mensa» può avere i suoi giorni stabiliti, e
+per FET quell'ora ha un solo orario d'inizio possibile; la pagina controlla che
+sia un rientro, che il docente ci sia e che nello stesso giorno non ci siano due
+mense per la stessa classe.
+
+Non tutte le mense stanno nelle 18 ore di un docente: alcune si coprono dopo con
+le ore residue da recuperare, e chi le farà non si sa quando si scrive l'orario.
+Toglierle del tutto non funziona: quell'ora resterebbe libera e FET ci metterebbe
+un'altra lezione. Per questo la cattedra «Mensa» può non avere docente: l'ora
+resta della classe, alla prima ora del pomeriggio, ma non occupa nessun docente
+e non è segnalata come dimenticanza. Solo la mensa può restare senza docente.
+
+Chi non conta la mensa tra le ore toglie la
+spunta e il pomeriggio comincia dopo, senza ora di mensa.
+
 ## Orario: solo gli spazi condivisi
 
 In una media quasi tutte le lezioni si fanno nell'aula della classe: dare un'aula

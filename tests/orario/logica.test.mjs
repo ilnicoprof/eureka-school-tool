@@ -11,6 +11,8 @@ import {
   divisioneDi, giorniUtili, conGiornoLibero, giornoLiberoDi, oreDiClasse, oreDiDocente, postiClasse, postiDocente, rinomina, elimina,
   aggiungiNomi, aggiungiCattedra, controlla, generaFet, attivita, nomeFileFet, riepilogo,
   oreDiSpazio, postiSpazio, auleDi, settimanaLunga, SETTIMANA_CORTA,
+  oreGiorno, pomeriggiChiusi, chiuseClasse, cambiaRientriScuola, cambiaTempo, aTempoProlungato,
+  diMensa, giorniOreMensa, mensaDaCoprire,
 } from "../../web/orario/logica.js";
 
 // Una scuola minima: due classi da 4 ore (2 giorni × 2 ore), due docenti.
@@ -298,10 +300,12 @@ test("i dati salvati tornano uguali, quelli rovinati si riparano", () => {
     lezioni: [{ materia: "Arte", classi: ["1A"], ore: "2" }, { materia: "", classi: ["1A"] }],
     regole: { bucheDocenti: { max: "7", attiva: 0 } },
   });
-  assert.deepEqual(strani.impostazioni, { scuola: "", giorni: SETTIMANA_CORTA, ore: 6 });
-  assert.deepEqual(strani.classi, [{ nome: "1A", chiuse: [] }]);
+  assert.deepEqual(strani.impostazioni, {
+    scuola: "", giorni: SETTIMANA_CORTA, ore: 6, prolungato: false, orePomeriggio: 3, giorniRientro: [], mensa: true,
+  });
+  assert.deepEqual(strani.classi, [{ nome: "1A", chiuse: [], prolungato: false, rientri: [] }]);
   assert.deepEqual(strani.docenti, [{ nome: "X", giornoLibero: "", chiuse: ["lun-1"] }]);
-  assert.deepEqual(strani.lezioni, [{ materia: "Arte", docenti: [], classi: ["1A"], ore: 2, divisione: "", spazio: "" }]);
+  assert.deepEqual(strani.lezioni, [{ materia: "Arte", docenti: [], classi: ["1A"], ore: 2, divisione: "", spazio: "", giorni: [] }]);
   assert.deepEqual(strani.regole.bucheDocenti, { attiva: false, max: 7 });
   assert.deepEqual(normalizzaDati("rotto"), datiVuoti());
 });
@@ -382,4 +386,159 @@ test("spazi nel file .fet: aule, chiusure e lezioni nelle aule giuste", () => {
   assert.match(preferite[0], /<Number_of_Preferred_Rooms>1<\/Number_of_Preferred_Rooms>\n\t<Preferred_Room>Aula di informatica</);
   assert.match(preferite[6], /<Number_of_Preferred_Rooms>2<\/Number_of_Preferred_Rooms>\n\t<Preferred_Room>Palestra \(1\)<\/Preferred_Room>\n\t<Preferred_Room>Palestra \(2\)</);
   assert.match(fet, /<Space_Constraints_List>\n<ConstraintBasicCompulsorySpace>/);
+});
+
+// La scuola d'esempio con il tempo prolungato: rientri lunedì e mercoledì, 3 ore.
+function conProlungato() {
+  const dati = datiEsempio();
+  Object.assign(dati.impostazioni, { prolungato: true, orePomeriggio: 3, giorniRientro: ["lun", "mer"] });
+  return dati;
+}
+
+test("tempo prolungato: 30 ore il normale, 36 il prolungato", () => {
+  const dati = conProlungato();
+  assert.equal(oreGiorno(dati.impostazioni), 9);
+  const [normale, , lunga] = dati.classi;
+  cambiaTempo(dati, lunga, true);
+  assert.deepEqual(lunga.rientri, ["lun", "mer"], "prende i rientri della scuola");
+  assert.equal(postiClasse(dati, normale), 30);
+  assert.equal(postiClasse(dati, lunga), 36);
+  assert.equal(pomeriggiChiusi(dati, normale).length, 15, "tutti i pomeriggi chiusi");
+  assert.deepEqual(pomeriggiChiusi(dati, lunga), ["mar-7", "mar-8", "mar-9", "gio-7", "gio-8", "gio-9", "ven-7", "ven-8", "ven-9"]);
+  // Una classe con giorni suoi.
+  lunga.rientri = ["mar", "gio"];
+  assert.ok(chiuseClasse(dati, lunga).includes("lun-7"));
+  assert.ok(!chiuseClasse(dati, lunga).includes("gio-9"));
+  // Senza prolungato nella scuola, la classe torna al normale e la griglia al solo mattino.
+  dati.impostazioni.prolungato = false;
+  assert.equal(aTempoProlungato(dati, lunga), false);
+  assert.equal(postiClasse(dati, lunga), 30);
+  assert.equal(oreGiorno(dati.impostazioni), 6);
+});
+
+test("tempo prolungato: le chiusure a mano si sommano ai pomeriggi, senza doppioni", () => {
+  const dati = conProlungato();
+  const c = dati.classi[0];
+  c.chiuse = ["ven-6", "lun-8"];
+  assert.equal(chiuseClasse(dati, c).length, 16, "15 pomeriggi + venerdì alla 6ª; lun-8 è già un pomeriggio chiuso");
+  assert.equal(postiClasse(dati, c), 29);
+});
+
+test("tempo prolungato: cambiare i rientri della scuola", () => {
+  const dati = conProlungato();
+  cambiaTempo(dati, dati.classi[1], true);
+  cambiaTempo(dati, dati.classi[2], true);
+  dati.classi[2].rientri = ["gio"];
+  cambiaRientriScuola(dati, ["mar", "gio"]);
+  assert.deepEqual(dati.impostazioni.giorniRientro, ["mar", "gio"]);
+  assert.deepEqual(dati.classi[1].rientri, ["mar", "gio"], "seguiva la scuola: si aggiorna");
+  assert.deepEqual(dati.classi[2].rientri, ["gio"], "aveva giorni suoi: li tiene");
+  assert.deepEqual(dati.classi[0].rientri, [], "a tempo normale: non cambia");
+  cambiaTempo(dati, dati.classi[1], false);
+  cambiaTempo(dati, dati.classi[1], true);
+  assert.deepEqual(dati.classi[1].rientri, ["mar", "gio"], "ripassando al prolungato tiene i suoi giorni");
+});
+
+test("tempo prolungato: aggiungere classi già a prolungato", () => {
+  const dati = conProlungato();
+  aggiungiNomi(dati, "classi", "1B, 2B", { prolungato: true });
+  assert.deepEqual(dati.classi.at(-1), { nome: "2B", chiuse: [], prolungato: true, rientri: ["lun", "mer"] });
+});
+
+test("tempo prolungato: controlli e file per FET", () => {
+  const dati = conProlungato();
+  const terza = dati.classi[2];
+  cambiaTempo(dati, terza, true);
+  let { errori, avvisi } = controlla(dati);
+  assert.ok(avvisi.includes("3A: 30 ore di lezione su 36 ore di scuola. Senza ore buche, 6 ore resteranno libere in fondo a qualche giornata."), avvisi);
+  aggiungiCattedra(dati, { materia: "Laboratorio", docenti: ["P. F."], classi: ["3A"], ore: 4, divisione: "2+2" });
+  aggiungiCattedra(dati, { materia: "Mensa", docenti: ["A. V."], classi: ["3A"], ore: 2 });
+  ({ errori, avvisi } = controlla(dati));
+  assert.deepEqual(errori, []);
+  assert.deepEqual(avvisi, []);
+  const fet = generaFet(dati);
+  assert.match(fet, /<Number_of_Hours>9<\/Number_of_Hours>/);
+  assert.match(fet, /<Name>9ª<\/Name>/);
+  const classi = blocchi(fet, "ConstraintStudentsSetNotAvailableTimes");
+  assert.equal(classi.length, 3, "anche le classi senza chiusure a mano hanno i pomeriggi chiusi");
+  assert.match(classi[0], /<Students>1A<\/Students>\n\t<Number_of_Not_Available_Times>15</);
+  assert.match(classi[2], /<Students>3A<\/Students>\n\t<Number_of_Not_Available_Times>9</);
+  const mensa = blocchi(fet, "ConstraintActivityPreferredStartingTimes");
+  assert.equal(mensa.length, 2, "un vincolo per ciascuna delle due ore di mensa");
+  for (const v of mensa) {
+    assert.match(v, /<Number_of_Preferred_Starting_Times>2</);
+    assert.match(v, /<Preferred_Starting_Day>Lunedì<\/Preferred_Starting_Day>\n\t\t<Preferred_Starting_Hour>7ª</);
+    assert.match(v, /<Preferred_Starting_Day>Mercoledì<\/Preferred_Starting_Day>\n\t\t<Preferred_Starting_Hour>7ª</);
+  }
+  terza.rientri = [];
+  assert.ok(controlla(dati).avvisi.some((a) => a.startsWith("3A è a tempo prolungato ma non ha giorni di rientro")));
+});
+
+test("mensa: un'ora per rientro, con un docente, solo per il prolungato", () => {
+  const dati = conProlungato();
+  const terza = dati.classi[2];
+  cambiaTempo(dati, terza, true);
+  const errori = () => controlla(dati).errori;
+  assert.ok(errori().includes("3A: 2 rientri ma 0 ore di mensa. Nella scheda Cattedre aggiungi la materia «Mensa» "
+    + "con il docente che sorveglia, un'ora per ogni rientro."), errori());
+  aggiungiCattedra(dati, { materia: "mensa", docenti: ["A. V."], classi: ["3A"], ore: 3 });
+  const lezione = dati.lezioni.at(-1);
+  assert.ok(diMensa(dati, lezione), "la materia si riconosce anche in minuscolo");
+  assert.deepEqual(divisioneDi(lezione, dati), [1, 1, 1], "sempre un'ora alla volta");
+  assert.ok(errori().includes("3A: 3 ore di mensa ma solo 2 rientri: la mensa è una sola ora per rientro."));
+  lezione.ore = 2;
+  assert.ok(!errori().some((e) => e.includes("mensa")));
+  lezione.classi.push("1A");
+  assert.ok(errori().includes("mensa in 3A, 1A: 1A è a tempo normale e non ha la mensa."));
+  // Senza la mensa nelle impostazioni, «Mensa» è una materia come le altre.
+  dati.impostazioni.mensa = false;
+  assert.equal(diMensa(dati, lezione), false);
+  assert.ok(!errori().some((e) => e.includes("mensa")));
+  assert.doesNotMatch(generaFet(dati), /ConstraintActivityPreferredStartingTimes/);
+});
+
+test("mensa: chi la fa in un giorno già stabilito", () => {
+  const dati = conProlungato();
+  const terza = dati.classi[2];
+  cambiaTempo(dati, terza, true);
+  aggiungiCattedra(dati, { materia: "Mensa", docenti: ["A. V."], classi: ["3A"], ore: 1, giorni: ["mer"] });
+  aggiungiCattedra(dati, { materia: "Mensa", docenti: ["L. B."], classi: ["3A"], ore: 1 });
+  const [av, lb] = dati.lezioni.slice(-2);
+  assert.deepEqual(giorniOreMensa(dati, av), [["mer"]], "A. V. il mercoledì");
+  assert.deepEqual(giorniOreMensa(dati, lb), [["lun", "mer"]], "l'altra la sceglie FET");
+  const errori = () => controlla(dati).errori.filter((e) => /mensa|rientro|disponibile/.test(e));
+  assert.deepEqual(errori(), []);
+  const fet = generaFet(dati);
+  const vincoli = blocchi(fet, "ConstraintActivityPreferredStartingTimes");
+  assert.match(vincoli[0], /<Number_of_Preferred_Starting_Times>1</);
+  assert.match(vincoli[0], /<Preferred_Starting_Day>Mercoledì</);
+  assert.match(vincoli[1], /<Number_of_Preferred_Starting_Times>2</);
+  // Gli errori: due ore lo stesso giorno, un giorno senza rientro, il docente non c'è.
+  lb.giorni = ["mer"];
+  assert.ok(errori().includes("3A: due ore di mensa stabilite mercoledì."));
+  lb.giorni = ["gio"];
+  assert.ok(errori().includes("Mensa in 3A: giovedì non è un giorno di rientro."));
+  lb.giorni = ["lun"];
+  dati.docenti.find((d) => d.nome === "L. B.").chiuse.push("lun-7");
+  assert.ok(errori().includes("Mensa in 3A: L. B. non è disponibile lunedì all'ora di mensa."));
+  lb.giorni = ["lun", "mer"];
+  assert.ok(errori().includes("Mensa in 3A: 2 giorni scelti ma 1 ora di mensa."));
+});
+
+test("mensa: senza docente, da coprire dopo con i residui", () => {
+  const dati = conProlungato();
+  cambiaTempo(dati, dati.classi[2], true);
+  aggiungiCattedra(dati, { materia: "Mensa", docenti: ["A. V."], classi: ["3A"], ore: 1, giorni: ["lun"] });
+  aggiungiCattedra(dati, { materia: "Mensa", docenti: [], classi: ["3A"], ore: 1 });
+  const vuota = dati.lezioni.at(-1);
+  assert.ok(mensaDaCoprire(dati, vuota));
+  const { errori, avvisi } = controlla(dati);
+  assert.ok(!errori.some((e) => /mensa|Mensa/.test(e)), errori);
+  assert.ok(!avvisi.some((a) => a.includes("non ha un docente")), "non è una dimenticanza");
+  // Nel file per FET l'ora c'è, senza docente: la classe resta occupata.
+  const attivita = blocchi(generaFet(dati), "Activity").filter((a) => a.includes("<Subject>Mensa</Subject>"));
+  assert.equal(attivita.length, 2);
+  assert.doesNotMatch(attivita[1], /<Teacher>/);
+  // Le altre materie, invece, un docente lo vogliono.
+  assert.throws(() => aggiungiCattedra(dati, { materia: "Arte", docenti: [], classi: ["3A"], ore: 1 }), /almeno un docente/);
 });

@@ -21,11 +21,19 @@ che cosa sa gestire e che cosa serve. Poi le schede numerate, in ordine.
 1. **Scuola**: per prima cosa la settimana, **corta** (da lunedì a venerdì, come
    in quasi tutte le medie) o **lunga** (anche il sabato); con la settimana corta
    non esiste il giorno libero dei docenti, e la pagina non lo propone. Poi le ore
-   al giorno: con il tempo prolungato, quelle della giornata più lunga (pomeriggio
-   compreso).
-2. **Classi**: si scrivono o si incollano (una per riga). Per ogni classe si
-   aprono le *ore di scuola* e si segnano con ✕ le ore in cui la classe non ha
-   lezione: un'uscita anticipata, i pomeriggi del tempo normale. Accanto, il
+   del mattino e il **tempo scuola**: *solo tempo normale* oppure *anche tempo
+   prolungato*. Con il prolungato si indicano le ore del pomeriggio, i giorni di
+   rientro abituali e se la prima ora del pomeriggio è la **mensa** (di base sì):
+   in quel caso la mensa è un'ora come le altre, compresa nelle ore del pomeriggio
+   e nelle 36 della classe, con un docente in sorveglianza.
+2. **Classi**: si scrivono o si incollano (una per riga); se la scuola ha il
+   prolungato, si può spuntare *a tempo prolungato* prima di aggiungerle. Per ogni
+   classe si sceglie **tempo normale** o **tempo prolungato**: le classi a
+   prolungato hanno i giorni di rientro della scuola, che si possono cambiare classe
+   per classe con i bottoncini dei giorni. I pomeriggi senza rientro li chiude la
+   pagina (—): una classe a tempo normale fa 30 ore, una a prolungato 36, senza
+   segnare nulla. Nelle *ore di scuola* si segnano con ✕ solo le altre ore senza
+   lezione, per esempio un'uscita anticipata. Accanto, il
    conto *ore assegnate / ore di scuola*: verde se tornano, giallo se ne mancano,
    rosso se sono troppe.
 3. **Docenti**: come le classi. Per ognuno:
@@ -54,6 +62,19 @@ che cosa sa gestire e che cosa serve. Poi le schede numerate, in ordine.
      classe);
    - **classi insieme**: le classi scelte fanno una sola lezione nella stessa ora
      (classi aperte, laboratori, gruppi).
+
+   Con la mensa, per ogni classe a prolungato si aggiunge la materia **Mensa**
+   con il docente che sorveglia, un'ora per ogni rientro (due rientri, due ore).
+   Se a sorvegliare sono docenti diversi nei vari giorni, si aggiunge una cattedra
+   «Mensa» da un'ora per ciascuno. FET la mette sempre alla prima ora del
+   pomeriggio di un giorno di rientro; le ore contano tra quelle del docente.
+   Se le mense sono già stabilite, nella tabella delle lezioni, al posto della
+   divisione, si sceglie il giorno di ciascuna (per esempio A. V. il lunedì, L. B.
+   il mercoledì): FET la lascia lì. Senza giorno, lo sceglie FET tra i rientri.
+   Una mensa che non rientra nelle 18 ore di nessuno, e che si darà dopo a chi
+   ha ore residue da recuperare, si aggiunge con il docente **nessuno: mensa da
+   coprire**: nell'orario la classe ha la mensa, ma senza docente (in tabella,
+   «da coprire»). Anche questa può avere il suo giorno stabilito.
 
    La **divisione** dice come spezzare le ore nella settimana: «2+2+1+1» sono due
    lezioni da due ore e due da un'ora; «2» per Arte è un blocco unico di due ore.

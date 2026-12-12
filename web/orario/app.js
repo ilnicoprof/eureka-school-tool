@@ -2,13 +2,16 @@
 // Tutti i dati restano nel browser (localStorage) e nel file di backup.
 
 import {
-  GIORNI, NOMI_GIORNI, MAX_ORE, MAX_POSTI, MATERIE, SETTIMANA_CORTA, SETTIMANA_LUNGA, settimanaLunga,
+  GIORNI, NOMI_GIORNI, MAX_ORE, MAX_POSTI, MAX_POMERIGGIO, oreGiorno, diPomeriggio, pomeriggiChiusi,
+  aTempoProlungato, cambiaRientriScuola, cambiaTempo, conMensa, oraMensa, MATERIA_MENSA, diMensa, giorniMensa, mensaDaCoprire, MATERIE, SETTIMANA_CORTA, SETTIMANA_LUNGA, settimanaLunga,
   datiVuoti, datiEsempio, normalizzaDati, slot, slotDelGiorno, nomeOra, chiuseValide,
   divisioneDi, formattaDivisione, conGiornoLibero, giornoLiberoDi, oreDiSpazio, postiSpazio, oreDiClasse, oreDiDocente, postiClasse, postiDocente,
   rinomina, elimina, aggiungiNomi, aggiungiCattedra, controlla, generaFet, nomeFileFet, riepilogo,
 } from "./logica.js?v=__VERSIONE__";
 
 const CHIAVE = "eureka-orario";
+// Nel modulo delle cattedre: una mensa senza docente, da coprire dopo.
+const DA_COPRIRE = "-";
 
 let dati = carica();
 let schedaAttiva = "scuola";
@@ -69,22 +72,29 @@ function scarica(nome, contenuto, tipo) {
 }
 
 // La griglia della settimana: una casella per ora, premuta = chiusa.
-// tipo: "classi" o "docenti"; i: posizione nell'elenco.
-function griglia(tipo, i, chiuse, { libero = "" } = {}) {
+// tipo: "classi", "docenti" o "spazi"; i: posizione nell'elenco.
+// automatiche: caselle chiuse dalla pagina (i pomeriggi senza rientro), da non toccare.
+function griglia(tipo, i, chiuse, { libero = "", automatiche = [] } = {}) {
   const chiuso = new Set(chiuse);
+  const auto = new Set(automatiche);
   const giorni = imp().giorni;
   const testa = giorni.map((g) => `<th scope="col">
       <button type="button" class="link" data-azione="giorno-intero" data-tipo="${tipo}" data-i="${i}" data-giorno="${g}"
         title="Chiudi o riapri tutto il giorno">${NOMI_GIORNI[g].slice(0, 3)}</button></th>`).join("");
-  const righe = Array.from({ length: imp().ore }, (_, k) => {
+  const righe = Array.from({ length: oreGiorno(imp()) }, (_, k) => {
     const celle = giorni.map((g) => {
       const s = slot(g, k + 1);
       if (g === libero) return `<td><span class="casella libera" title="Giorno libero">libero</span></td>`;
+      if (auto.has(s)) return `<td><span class="casella fuori" title="Pomeriggio senza rientro">—</span></td>`;
       const premuto = chiuso.has(s);
       return `<td><button type="button" class="casella" data-azione="casella" data-tipo="${tipo}" data-i="${i}" data-slot="${s}"
         aria-pressed="${premuto}" aria-label="${NOMI_GIORNI[g]} ${nomeOra(k + 1)}: ${premuto ? "chiusa" : "aperta"}">${premuto ? "✕" : ""}</button></td>`;
     }).join("");
-    return `<tr><th scope="row">${nomeOra(k + 1)}</th>${celle}</tr>`;
+    const pomeriggio = diPomeriggio(imp(), k + 1);
+    const primo = pomeriggio && k === imp().ore;
+    return `<tr class="${pomeriggio ? "pomeriggio" : ""} ${primo ? "primo-pomeriggio" : ""}">
+      <th scope="row">${nomeOra(k + 1)}${pomeriggio
+        ? `<small>${conMensa(imp()) && k + 1 === oraMensa(imp()) ? "mensa" : "pom."}</small>` : ""}</th>${celle}</tr>`;
   }).join("");
   return `<table class="griglia"><thead><tr><th></th>${testa}</tr></thead><tbody>${righe}</tbody></table>`;
 }
@@ -231,14 +241,44 @@ function disegnaScuola() {
         <p class="nota">${settimanaLunga(i)
           ? "Con il sabato, nella scheda <b>Docenti</b> si può dare a ciascuno un giorno libero."
           : "Con la settimana corta i docenti non hanno un giorno libero."}</p>
-        <label class="campo">Ore al giorno (le più lunghe: per il tempo prolungato conta anche il pomeriggio)
+        <label class="campo">Ore del mattino
           <input type="number" min="1" max="${MAX_ORE}" data-cambia="ore" value="${i.ore}">
         </label>
+        <fieldset class="campo settimana">
+          <legend>Tempo scuola</legend>
+          <label class="scelta-settimana"><input type="radio" name="tempo" data-cambia="tempo-scuola" value="normale"
+            ${i.prolungato ? "" : "checked"}><span><b>Solo tempo normale</b> tutte le classi al mattino</span></label>
+          <label class="scelta-settimana"><input type="radio" name="tempo" data-cambia="tempo-scuola" value="prolungato"
+            ${i.prolungato ? "checked" : ""}><span><b>Anche tempo prolungato</b> alcune classi rientrano il pomeriggio</span></label>
+        </fieldset>
+        ${i.prolungato ? `
+        <div class="prolungato">
+          <label class="campo">Ore del pomeriggio nei giorni di rientro${i.mensa ? ", mensa compresa" : ""}
+            <input type="number" min="1" max="${MAX_POMERIGGIO}" data-cambia="ore-pomeriggio" value="${i.orePomeriggio}">
+          </label>
+          <label class="spunta"><input type="checkbox" data-cambia="mensa" ${i.mensa ? "checked" : ""}>
+            <span>La prima ora del pomeriggio è la <b>mensa</b>, con un docente in sorveglianza</span></label>
+          <fieldset class="campo">
+            <legend>Giorni di rientro</legend>
+            ${i.giorni.map((g) => `<label class="spunta in-riga"><input type="checkbox" data-cambia="rientro-scuola" data-giorno="${g}"
+              ${i.giorniRientro.includes(g) ? "checked" : ""}> ${NOMI_GIORNI[g]}</label>`).join("")}
+          </fieldset>
+          <p class="nota">Una classe a prolungato fa ${i.ore * i.giorni.length + i.orePomeriggio * i.giorniRientro.length} ore
+            (${i.ore * i.giorni.length} al mattino + ${i.orePomeriggio * i.giorniRientro.length} nei rientri), una a tempo normale
+            ${i.ore * i.giorni.length}. Quali classi fanno il prolungato, ed eventuali giorni diversi per una classe,
+            si scelgono nella scheda <b>Classi</b>.</p>
+          <p class="nota">${i.mensa
+            ? `La mensa è un'ora come le altre: nella scheda <b>Cattedre</b> si aggiunge, per ogni classe a prolungato,
+              la materia «${MATERIA_MENSA}» con il docente che sorveglia, un'ora per ogni rientro. FET la mette
+              sempre alla ${nomeOra(oraMensa(i))} dei giorni di rientro. Una mensa che si assegnerà dopo, per
+              esempio a chi ha ore residue, si aggiunge con il docente «nessuno: mensa da coprire».`
+            : "La mensa non è contata tra le ore: il pomeriggio comincia dopo."}</p>
+        </div>` : ""}
         <label class="campo">Nome della scuola (facoltativo, compare nell'orario stampato da FET)
           <input type="text" data-cambia="scuola" value="${esc(i.scuola)}" maxlength="80" placeholder="Scuola secondaria di primo grado">
         </label>
-        <p class="nota">Se una classe ha meno ore in certi giorni (per esempio esce alla 5ª il venerdì,
-          o non ha il pomeriggio), lo indichi nella scheda <b>Classi</b>.</p>
+        <p class="nota">Se una classe ha meno ore in certi giorni (per esempio esce alla 5ª il venerdì),
+          lo indichi nella scheda <b>Classi</b>.</p>
       </div>
       <div class="pannello">
         <h2>Backup</h2>
@@ -264,15 +304,25 @@ function disegnaScuola() {
 function disegnaClassi() {
   const righe = dati.classi.map((c, i) => {
     const chiave = `classi-${i}`;
-    const chiuse = chiuseValide(imp(), c.chiuse).length;
+    const chiuse = chiuseValide(imp(), c.chiuse).filter((s) => !pomeriggiChiusi(dati, c).includes(s)).length;
+    const lungo = aTempoProlungato(dati, c);
     return `<tr>
       <td><input type="text" class="nome" data-cambia="nome" data-tipo="classi" data-i="${i}" value="${esc(c.nome)}" maxlength="20" aria-label="Nome della classe"></td>
+      ${imp().prolungato ? `<td class="tempo">
+        <select data-cambia="tempo-classe" data-i="${i}" aria-label="Tempo scuola di ${esc(c.nome)}">
+          <option value="normale" ${lungo ? "" : "selected"}>tempo normale</option>
+          <option value="prolungato" ${lungo ? "selected" : ""}>tempo prolungato</option>
+        </select>
+        ${lungo ? `<div class="rientri" role="group" aria-label="Giorni di rientro di ${esc(c.nome)}">${imp().giorni.map((g) => `
+          <label class="chip-giorno"><input type="checkbox" data-cambia="rientro-classe" data-i="${i}" data-giorno="${g}"
+            ${c.rientri.includes(g) ? "checked" : ""}><span>${NOMI_GIORNI[g].slice(0, 3)}</span></label>`).join("")}</div>` : ""}
+      </td>` : ""}
       <td>${contoOre(oreDiClasse(dati, c.nome), postiClasse(dati, c))}</td>
       <td><details data-chiave="${chiave}" ${aperte.has(chiave) ? "open" : ""}>
         <summary>${chiuse ? `${ore(chiuse)} senza lezione` : "tutte le ore"}</summary>
-        <p class="nota">Premi le ore in cui la classe <b>non</b> ha lezione (✕): uscite anticipate,
-          pomeriggi del tempo normale.</p>
-        ${griglia("classi", i, c.chiuse)}
+        <p class="nota">Premi le ore in cui la classe <b>non</b> ha lezione (✕): per esempio un'uscita
+          anticipata.${imp().prolungato ? " I pomeriggi senza rientro (—) li chiude la pagina." : ""}</p>
+        ${griglia("classi", i, c.chiuse, { automatiche: pomeriggiChiusi(dati, c) })}
       </details></td>
       <td><button type="button" class="icona" data-azione="elimina" data-tipo="classi" data-i="${i}" aria-label="Elimina ${esc(c.nome)}">✕</button></td>
     </tr>`;
@@ -280,10 +330,11 @@ function disegnaClassi() {
   $("#classi").innerHTML = `
     <div class="pannello">
       <h2>Classi</h2>
-      ${aggiungiNomiHtml("classi", "1A\n1B\n2A", "Una classe per riga, oppure separate da virgole. Puoi incollarle da un foglio di calcolo.")}
+      ${aggiungiNomiHtml("classi", "1A\n1B\n2A", "Una classe per riga, oppure separate da virgole. Puoi incollarle da un foglio di calcolo.",
+        imp().prolungato ? `<label class="spunta"><input type="checkbox" name="prolungato"> a tempo prolungato</label>` : "")}
       ${dati.classi.length ? `
         <div class="tabella-scorre"><table class="elenco">
-          <thead><tr><th>Classe</th><th title="Ore di lezione assegnate / ore di scuola nella settimana">Ore</th><th>Ore di scuola</th><th></th></tr></thead>
+          <thead><tr><th>Classe</th>${imp().prolungato ? "<th>Tempo e rientri</th>" : ""}<th title="Ore di lezione assegnate / ore di scuola nella settimana">Ore</th><th>Ore di scuola</th><th></th></tr></thead>
           <tbody>${righe}</tbody>
         </table></div>
         <p class="nota"><span class="conto giuste">30 / 30</span> ore assegnate pari alle ore di scuola,
@@ -291,11 +342,11 @@ function disegnaClassi() {
     </div>`;
 }
 
-function aggiungiNomiHtml(tipo, esempio, spiegazione) {
+function aggiungiNomiHtml(tipo, esempio, spiegazione, extra = "") {
   return `<form class="aggiungi-nomi" data-form="nomi" data-tipo="${tipo}">
     <label class="campo">${spiegazione}
       <textarea name="nomi" rows="3" placeholder="${esc(esempio)}"></textarea></label>
-    <button type="submit">Aggiungi</button>
+    <div class="invia">${extra}<button type="submit">Aggiungi</button></div>
   </form>`;
 }
 
@@ -405,12 +456,21 @@ function disegnaCattedre() {
   const righe = lezioni.map(({ l, i }) => {
     const parti = divisioneDi(l, dati);
     return `<tr>
-      <td>${l.docenti.length ? l.docenti.map(esc).join(" <span class='piu'>+</span> ") : "<span class='mancante'>nessun docente</span>"}</td>
+      <td>${l.docenti.length ? l.docenti.map(esc).join(" <span class='piu'>+</span> ")
+        : mensaDaCoprire(dati, l) ? "<span class='etichetta' title='Si assegna dopo, per esempio con le ore residue'>da coprire</span>"
+        : "<span class='mancante'>nessun docente</span>"}</td>
       <td>${esc(l.materia)}</td>
       <td>${l.classi.map(esc).join(" + ")}${l.classi.length > 1 ? " <span class='etichetta'>insieme</span>" : ""}</td>
       <td><input type="number" class="numero" min="1" max="40" data-cambia="ore-lezione" data-i="${i}" value="${l.ore}" aria-label="Ore a settimana"></td>
-      <td><input type="text" class="divisione" data-cambia="divisione" data-i="${i}" value="${esc(l.divisione)}"
-        placeholder="${parti ? formattaDivisione(parti) : ""}" aria-label="Divisione in lezioni"></td>
+      ${diMensa(dati, l) ? `<td class="giorni-mensa">
+        <div class="rientri" role="group" aria-label="Giorni già stabiliti per la mensa">${giorniMensa(dati, l).map((g) => `
+          <label class="chip-giorno" title="${NOMI_GIORNI[g]}: la mensa la fa ${esc(l.docenti.join(" e ") || "nessuno")}">
+            <input type="checkbox" data-cambia="giorno-mensa" data-i="${i}" data-giorno="${g}"
+            ${l.giorni.includes(g) ? "checked" : ""}><span>${NOMI_GIORNI[g].slice(0, 3)}</span></label>`).join("")
+          || "<span class='mancante'>nessun rientro</span>"}</div>
+        <small>${l.giorni.length ? "giorni stabiliti" : "il giorno lo sceglie FET"}</small></td>`
+      : `<td><input type="text" class="divisione" data-cambia="divisione" data-i="${i}" value="${esc(l.divisione)}"
+        placeholder="${parti ? formattaDivisione(parti) : ""}" aria-label="Divisione in lezioni"></td>`}
       ${dati.spazi.length ? `<td><select data-cambia="spazio-lezione" data-i="${i}" aria-label="Spazio">${opzioniSpazi(l.spazio)}</select></td>` : ""}
       <td><button type="button" class="icona" data-azione="elimina-lezione" data-i="${i}" aria-label="Elimina la lezione">✕</button></td>
     </tr>`;
@@ -422,7 +482,8 @@ function disegnaCattedre() {
       <form data-form="cattedra" class="cattedra">
         <div class="campi">
           <label class="campo">Docente
-            <select name="docente" required>${opzioniDocenti(modulo.docente, "scegli…")}</select></label>
+            <select name="docente" required>${opzioniDocenti(modulo.docente, "scegli…")}${conMensa(imp())
+              ? `<option value="${DA_COPRIRE}" ${modulo.docente === DA_COPRIRE ? "selected" : ""}>nessuno: mensa da coprire</option>` : ""}</select></label>
           <label class="campo">Materia
             <input type="text" name="materia" list="materie" value="${esc(modulo.materia)}" maxlength="40" required></label>
           <label class="campo stretto">Ore a settimana
@@ -448,7 +509,7 @@ function disegnaCattedre() {
           <label class="spunta"><input type="checkbox" name="insieme" ${modulo.insieme ? "checked" : ""}>
             Le classi scelte fanno lezione <b>insieme</b>, nella stessa ora (classi aperte, laboratori, gruppi)</label>
         </details>
-        <datalist id="materie">${MATERIE.map((m) => `<option value="${esc(m)}">`).join("")}</datalist>
+        <datalist id="materie">${[...MATERIE, ...(conMensa(imp()) ? [MATERIA_MENSA] : [])].map((m) => `<option value="${esc(m)}">`).join("")}</datalist>
         <div class="azioni"><button type="submit">Aggiungi</button>
           <span class="nota">Una riga per classe: «Matematica, 6 ore, 1A 2A 3A» sono tre lezioni da 6 ore.</span></div>
       </form>
@@ -460,7 +521,7 @@ function disegnaCattedre() {
         lezioni da due ore e due da un'ora. Se la lasci vuota la pagina propone quella in grigio, tenendo
         conto dei giorni in cui il docente c'è.</p>
       <div class="tabella-scorre"><table class="elenco lezioni">
-        <thead><tr><th>Docenti</th><th>Materia</th><th>Classi</th><th>Ore</th><th>Divisione</th>${dati.spazi.length ? "<th>Dove</th>" : ""}<th></th></tr></thead>
+        <thead><tr><th>Docenti</th><th>Materia</th><th>Classi</th><th>Ore</th><th>Divisione${conMensa(imp()) ? " o giorni" : ""}</th>${dati.spazi.length ? "<th>Dove</th>" : ""}<th></th></tr></thead>
         <tbody>${righe}</tbody>
       </table></div>
     </div>` : ""}`;
@@ -624,7 +685,7 @@ const azioni = {
   },
   "giorno-intero"(b) {
     const x = elencoDi(b);
-    const caselle = slotDelGiorno(b.dataset.giorno, imp().ore);
+    const caselle = slotDelGiorno(b.dataset.giorno, oreGiorno(imp()));
     const tutte = caselle.every((s) => x.chiuse.includes(s));
     x.chiuse = tutte ? x.chiuse.filter((s) => !caselle.includes(s)) : [...new Set([...x.chiuse, ...caselle])];
     salva(); disegna();
@@ -668,9 +729,38 @@ const modifiche = {
       alert(e.message);
     }
   },
+  "tempo-scuola"(el) { imp().prolungato = el.value === "prolungato"; },
+  mensa(el) { imp().mensa = el.checked; },
+  "ore-pomeriggio"(el) {
+    const n = Math.trunc(Number(el.value));
+    if (n >= 1 && n <= MAX_POMERIGGIO) imp().orePomeriggio = n;
+  },
+  "rientro-scuola"(el) {
+    const scelti = new Set(imp().giorniRientro);
+    if (el.checked) scelti.add(el.dataset.giorno); else scelti.delete(el.dataset.giorno);
+    cambiaRientriScuola(dati, [...scelti]);
+  },
+  "tempo-classe"(el) { cambiaTempo(dati, dati.classi[Number(el.dataset.i)], el.value === "prolungato"); },
+  "rientro-classe"(el) {
+    const c = dati.classi[Number(el.dataset.i)];
+    const scelti = new Set(c.rientri);
+    if (el.checked) scelti.add(el.dataset.giorno); else scelti.delete(el.dataset.giorno);
+    c.rientri = GIORNI.filter((g) => scelti.has(g));
+  },
   posti(el) {
     const n = Math.trunc(Number(el.value));
     if (n >= 1 && n <= MAX_POSTI) dati.spazi[Number(el.dataset.i)].posti = n;
+  },
+  "giorno-mensa"(el) {
+    const l = dati.lezioni[Number(el.dataset.i)];
+    const scelti = new Set(l.giorni);
+    if (el.checked) scelti.add(el.dataset.giorno); else scelti.delete(el.dataset.giorno);
+    if (scelti.size > l.ore) {
+      alert(`Questa cattedra ha ${l.ore === 1 ? "un'ora" : `${l.ore} ore`} di mensa: per un giorno in più aumenta le ore.`);
+      el.checked = false;
+      return false;
+    }
+    l.giorni = GIORNI.filter((g) => scelti.has(g));
   },
   "spazio-lezione"(el) { dati.lezioni[Number(el.dataset.i)].spazio = el.value; },
   "giorno-libero"(el) { dati.docenti[Number(el.dataset.i)].giornoLibero = el.value; },
@@ -724,7 +814,7 @@ document.addEventListener("submit", (ev) => {
   ev.preventDefault();
   const f = new FormData(form);
   if (form.dataset.form === "nomi") {
-    const n = aggiungiNomi(dati, form.dataset.tipo, f.get("nomi"));
+    const n = aggiungiNomi(dati, form.dataset.tipo, f.get("nomi"), { prolungato: f.get("prolungato") === "on" });
     if (!n) { alert("Nessun nome nuovo da aggiungere."); return; }
   } else if (form.dataset.form === "cattedra") {
     Object.assign(modulo, {
@@ -732,7 +822,7 @@ document.addEventListener("submit", (ev) => {
       divisione: f.get("divisione"), compresenza: f.get("compresenza"), insieme: f.get("insieme") === "on",
       spazio: f.get("spazio") || "",
     });
-    const docenti = [modulo.docente, modulo.compresenza].filter(Boolean);
+    const docenti = [modulo.docente, modulo.compresenza].filter((d) => d && d !== DA_COPRIRE);
     try {
       aggiungiCattedra(dati, { ...modulo, docenti });
     } catch (e) {
