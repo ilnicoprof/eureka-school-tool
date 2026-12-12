@@ -304,7 +304,7 @@ test("i dati salvati tornano uguali, quelli rovinati si riparano", () => {
     scuola: "", giorni: SETTIMANA_CORTA, ore: 6, prolungato: false, orePomeriggio: 3, giorniRientro: [], mensa: true,
   });
   assert.deepEqual(strani.classi, [{ nome: "1A", chiuse: [], prolungato: false, rientri: [] }]);
-  assert.deepEqual(strani.docenti, [{ nome: "X", giornoLibero: "", chiuse: ["lun-1"] }]);
+  assert.deepEqual(strani.docenti, [{ nome: "X", giornoLibero: "", chiuse: ["lun-1"], oreServizio: 0 }]);
   assert.deepEqual(strani.lezioni, [{ materia: "Arte", docenti: [], classi: ["1A"], ore: 2, divisione: "", spazio: "", giorni: [] }]);
   assert.deepEqual(strani.regole.bucheDocenti, { attiva: false, max: 7 });
   assert.deepEqual(normalizzaDati("rotto"), datiVuoti());
@@ -454,6 +454,10 @@ test("tempo prolungato: controlli e file per FET", () => {
   aggiungiCattedra(dati, { materia: "Laboratorio", docenti: ["P. F."], classi: ["3A"], ore: 4, divisione: "2+2" });
   aggiungiCattedra(dati, { materia: "Mensa", docenti: ["A. V."], classi: ["3A"], ore: 2 });
   ({ errori, avvisi } = controlla(dati));
+  assert.ok(avvisi.includes("P. F.: 10 ore di lezione ma 6 di servizio: controlla le cattedre, a meno che siano ore eccedenti."));
+  dati.docenti.find((d) => d.nome === "P. F.").oreServizio = 10;
+  dati.docenti.find((d) => d.nome === "A. V.").oreServizio = 20;
+  ({ errori, avvisi } = controlla(dati));
   assert.deepEqual(errori, []);
   assert.deepEqual(avvisi, []);
   const fet = generaFet(dati);
@@ -541,4 +545,21 @@ test("mensa: senza docente, da coprire dopo con i residui", () => {
   assert.doesNotMatch(attivita[1], /<Teacher>/);
   // Le altre materie, invece, un docente lo vogliono.
   assert.throws(() => aggiungiCattedra(dati, { materia: "Arte", docenti: [], classi: ["3A"], ore: 1 }), /almeno un docente/);
+});
+
+test("ore di servizio: 18 di cattedra, meno per uno spezzone", () => {
+  const dati = datiEsempio();
+  assert.ok(dati.docenti.every((d) => d.oreServizio === oreDiDocente(dati, d.nome)), "nell'esempio tornano tutte");
+  aggiungiNomi(dati, "docenti", "N. U.");
+  aggiungiNomi(dati, "docenti", "S. P.", { oreServizio: "9" });
+  assert.equal(dati.docenti.at(-2).oreServizio, 18, "di base la cattedra intera");
+  assert.equal(dati.docenti.at(-1).oreServizio, 9, "lo spezzone");
+  aggiungiCattedra(dati, { materia: "Matematica", docenti: ["S. P."], classi: ["1A"], ore: 6 });
+  const avvisi = () => controlla(dati).avvisi;
+  assert.ok(avvisi().includes("S. P.: 6 ore di lezione su 9 di servizio: mancano 3 ore (altre classi, mensa o ore a disposizione)."));
+  dati.docenti.at(-1).oreServizio = 5;
+  assert.ok(avvisi().includes("S. P.: 6 ore di lezione ma 5 di servizio: controlla le cattedre, a meno che siano ore eccedenti."));
+  dati.docenti.at(-1).oreServizio = 0;
+  assert.ok(!avvisi().some((a) => a.startsWith("S. P.")), "senza ore di servizio nessun conto");
+  assert.equal(normalizzaDati({ docenti: [{ nome: "Z", oreServizio: 99 }] }).docenti[0].oreServizio, 0);
 });

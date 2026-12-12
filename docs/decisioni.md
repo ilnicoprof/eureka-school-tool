@@ -421,6 +421,17 @@ e non è segnalata come dimenticanza. Solo la mensa può restare senza docente.
 Chi non conta la mensa tra le ore toglie la
 spunta e il pomeriggio comincia dopo, senza ora di mensa.
 
+## Orario: le ore di servizio dei docenti
+
+Prima le ore di un docente erano solo la somma delle sue cattedre: nessuno
+diceva se dovevano essere 18 o 9. Ora ogni docente ha le sue ore di servizio
+(18 di base, meno per gli spezzoni), e la pagina confronta le ore assegnate con
+queste. Se ne mancano o ce ne sono di più è un avviso, non un errore: le ore che
+mancano possono essere a disposizione o una mensa da coprire, quelle in più ore
+eccedenti. Il conto serve a chi riempie le cattedre, per vedere subito chi è
+completo; a FET non si passa, perché FET colloca le lezioni che riceve e il
+numero di ore di servizio non gli aggiunge nulla.
+
 ## Orario: solo gli spazi condivisi
 
 In una media quasi tutte le lezioni si fanno nell'aula della classe: dare un'aula
