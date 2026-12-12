@@ -381,6 +381,23 @@ sole possibilità: da lunedì a venerdì o da lunedì a sabato. Le caselle giorn
 giorno permettevano settimane che nessuna scuola fa, e la differenza che conta
 (c'è o no il giorno libero) non si vedeva.
 
+## Orario: il tempo prolungato si sceglie, i pomeriggi li chiude la pagina
+
+Nella stessa scuola convivono classi a tempo normale (30 ore) e a tempo
+prolungato (36), e il prolungato rientra solo alcuni pomeriggi, non sempre gli
+stessi per tutte le classi. Segnare a mano i pomeriggi chiusi di ogni classe era
+lungo e facile da sbagliare. Ora la scheda *Scuola* chiede se c'è il prolungato,
+quante ore ha il pomeriggio e i giorni di rientro abituali; nella scheda *Classi*
+ogni classe è a tempo normale o prolungato, e una classe a prolungato può avere
+giorni suoi. Le classi che seguono i giorni della scuola li cambiano insieme a
+lei; quelle con giorni propri li tengono.
+
+Per FET la giornata è lunga quanto il mattino più il pomeriggio; i pomeriggi
+senza rientro diventano ore in cui la classe non è disponibile, calcolate dalla
+pagina e non salvate tra le chiusure a mano: se cambiano i rientri, cambiano da
+sole. La mensa non è un'ora della griglia: il pomeriggio comincia dopo, e così la
+regola «niente ore buche per le classi» resta vera anche nei giorni di rientro.
+
 ## Orario: solo gli spazi condivisi
 
 In una media quasi tutte le lezioni si fanno nell'aula della classe: dare un'aula

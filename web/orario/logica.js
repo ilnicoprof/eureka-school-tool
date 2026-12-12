@@ -12,6 +12,7 @@ export const NOMI_GIORNI = {
 };
 export const MAX_ORE = 10;
 export const MAX_POSTI = 6;
+export const MAX_POMERIGGIO = 4;
 
 // La settimana si sceglie all'inizio: corta (da lunedì a venerdì, quasi tutte le
 // medie) o lunga (anche il sabato).
@@ -49,7 +50,12 @@ export function regoleIniziali() {
 export function datiVuoti() {
   return {
     versione: 1,
-    impostazioni: { scuola: "", giorni: [...SETTIMANA_CORTA], ore: 6 },
+    // ore: quelle del mattino. Con il tempo prolungato si aggiungono le ore del
+    // pomeriggio, solo nei giorni di rientro e solo per le classi a prolungato.
+    impostazioni: {
+      scuola: "", giorni: [...SETTIMANA_CORTA], ore: 6,
+      prolungato: false, orePomeriggio: 3, giorniRientro: [],
+    },
     classi: [],
     docenti: [],
     spazi: [],
@@ -75,10 +81,16 @@ export function normalizzaDati(grezzi) {
     scuola: testo(i.scuola, 80),
     giorni: elenco(i.giorni).includes("sab") ? [...SETTIMANA_LUNGA] : [...SETTIMANA_CORTA],
     ore: intero(i.ore, 1, MAX_ORE, 6),
+    prolungato: !!i.prolungato,
+    orePomeriggio: intero(i.orePomeriggio, 1, MAX_POMERIGGIO, 3),
+    giorniRientro: GIORNI.filter((g) => elenco(i.giorniRientro).includes(g)),
   };
   const slotValidi = (v) => elenco(v).filter((s) => /^(lun|mar|mer|gio|ven|sab)-\d+$/.test(s));
   base.classi = elenco(grezzi.classi).filter((c) => testo(c?.nome))
-    .map((c) => ({ nome: testo(c.nome, 20), chiuse: slotValidi(c.chiuse) }));
+    .map((c) => ({
+      nome: testo(c.nome, 20), chiuse: slotValidi(c.chiuse),
+      prolungato: !!c.prolungato, rientri: GIORNI.filter((g) => elenco(c.rientri).includes(g)),
+    }));
   base.docenti = elenco(grezzi.docenti).filter((d) => testo(d?.nome))
     .map((d) => ({
       nome: testo(d.nome, 40),
@@ -113,7 +125,7 @@ export function normalizzaDati(grezzi) {
 export function datiEsempio() {
   const dati = datiVuoti();
   dati.impostazioni.scuola = "Scuola di prova";
-  dati.classi = ["1A", "2A", "3A"].map((nome) => ({ nome, chiuse: [] }));
+  dati.classi = ["1A", "2A", "3A"].map((nome) => ({ nome, chiuse: [], prolungato: false, rientri: [] }));
   // Settimana corta, come in quasi tutte le medie: nessun giorno libero.
   const docenti = ["M. R.", "L. B.", "A. V.", "G. C.", "S. T.", "P. F.", "E. D.", "C. N.", "F. G.", "R. P.", "D. S."];
   dati.docenti = docenti.map((nome) => ({ nome, giornoLibero: "", chiuse: [] }));
@@ -163,9 +175,14 @@ export const slot = (giorno, ora) => `${giorno}-${ora}`;
 export const slotDelGiorno = (giorno, ore) => Array.from({ length: ore }, (_, k) => slot(giorno, k + 1));
 export const nomeOra = (n) => `${n}ª`;
 
+// Le ore di una giornata nella griglia: il mattino, più il pomeriggio se la scuola
+// ha il tempo prolungato.
+export const oreGiorno = (imp) => imp.ore + (imp.prolungato ? imp.orePomeriggio : 0);
+export const diPomeriggio = (imp, ora) => imp.prolungato && ora > imp.ore;
+
 // Caselle della settimana in cui la scuola fa lezione.
 export function slotSettimana(imp) {
-  return imp.giorni.flatMap((g) => slotDelGiorno(g, imp.ore));
+  return imp.giorni.flatMap((g) => slotDelGiorno(g, oreGiorno(imp)));
 }
 
 // Le caselle chiuse che cadono davvero nella settimana impostata
@@ -253,9 +270,44 @@ export function auleDi(spazio) {
   return Array.from({ length: spazio.posti }, (_, k) => `${spazio.nome} (${k + 1})`);
 }
 
-export function postiClasse(dati, classe) {
+// Il tempo prolungato vale solo se la scuola lo ha.
+export const aTempoProlungato = (dati, classe) => dati.impostazioni.prolungato && classe.prolungato;
+
+// I pomeriggi in cui la classe non ha lezione: tutti per il tempo normale, quelli
+// senza rientro per il tempo prolungato. Non si segnano a mano: li ricava la pagina.
+export function pomeriggiChiusi(dati, classe) {
   const imp = dati.impostazioni;
-  return slotSettimana(imp).length - chiuseValide(imp, classe.chiuse).length;
+  if (!imp.prolungato) return [];
+  const rientri = aTempoProlungato(dati, classe) ? classe.rientri : [];
+  return imp.giorni.filter((g) => !rientri.includes(g))
+    .flatMap((g) => slotDelGiorno(g, oreGiorno(imp)).slice(imp.ore));
+}
+
+// Tutte le caselle in cui la classe non ha lezione: quelle segnate a mano e i pomeriggi.
+export function chiuseClasse(dati, classe) {
+  const imp = dati.impostazioni;
+  const chiuse = new Set([...chiuseValide(imp, classe.chiuse), ...pomeriggiChiusi(dati, classe)]);
+  return slotSettimana(imp).filter((s) => chiuse.has(s));
+}
+
+export function postiClasse(dati, classe) {
+  return slotSettimana(dati.impostazioni).length - chiuseClasse(dati, classe).length;
+}
+
+// Le classi a prolungato che hanno i rientri «della scuola» li seguono quando la
+// scuola li cambia; quelle con giorni propri li tengono.
+export function cambiaRientriScuola(dati, nuovi) {
+  const vecchi = dati.impostazioni.giorniRientro;
+  const uguali = (a, b) => a.length === b.length && a.every((g) => b.includes(g));
+  nuovi = GIORNI.filter((g) => nuovi.includes(g));
+  for (const c of dati.classi) if (c.prolungato && uguali(c.rientri, vecchi)) c.rientri = [...nuovi];
+  dati.impostazioni.giorniRientro = nuovi;
+}
+
+// Passa una classe al tempo prolungato (con i rientri della scuola) o al normale.
+export function cambiaTempo(dati, classe, prolungato) {
+  classe.prolungato = prolungato;
+  if (prolungato && !classe.rientri.length) classe.rientri = [...dati.impostazioni.giorniRientro];
 }
 
 // Le ore in cui un docente può insegnare, tenendo conto delle indisponibilità
@@ -266,7 +318,7 @@ export function postiDocente(dati, docente) {
   const chiuse = new Set(chiuseValide(imp, docente.chiuse));
   const perGiorno = imp.giorni.map((g) => ({
     giorno: g,
-    ore: slotDelGiorno(g, imp.ore).filter((s) => !chiuse.has(s)).length,
+    ore: slotDelGiorno(g, oreGiorno(imp)).filter((s) => !chiuse.has(s)).length,
   }));
   const libero = giornoLiberoDi(dati, docente);
   let giorni = perGiorno;
@@ -276,7 +328,7 @@ export function postiDocente(dati, docente) {
     const k = perGiorno.findIndex((x) => x.ore === piuLungo);
     giorni = perGiorno.filter((_, i) => i !== k);
   }
-  const maxGiorno = dati.regole.oreGiornoDocenti.attiva ? dati.regole.oreGiornoDocenti.max : imp.ore;
+  const maxGiorno = dati.regole.oreGiornoDocenti.attiva ? dati.regole.oreGiornoDocenti.max : oreGiorno(imp);
   return {
     ore: giorni.reduce((s, x) => s + x.ore, 0),
     conTetto: giorni.reduce((s, x) => s + Math.min(x.ore, maxGiorno), 0),
@@ -317,21 +369,23 @@ export function elimina(dati, tipo, nome) {
 }
 
 const NUOVO = {
-  classi: (nome) => ({ nome, chiuse: [] }),
+  classi: (nome, dati, { prolungato = false } = {}) => ({
+    nome, chiuse: [], prolungato, rientri: prolungato ? [...dati.impostazioni.giorniRientro] : [],
+  }),
   docenti: (nome) => ({ nome, giornoLibero: "", chiuse: [] }),
   spazi: (nome) => ({ nome, posti: 1, chiuse: [] }),
 };
 
 // Aggiunge nomi da un testo incollato: uno per riga, oppure separati da virgole.
 // Restituisce quanti sono stati aggiunti; i doppioni si saltano.
-export function aggiungiNomi(dati, tipo, t) {
+export function aggiungiNomi(dati, tipo, t, opzioni = {}) {
   const presenti = new Set(dati[tipo].map((x) => x.nome.toLowerCase()));
   let aggiunti = 0;
   for (const grezzo of String(t).split(/[\n,;\t]+/)) {
     const nome = testo(grezzo, lunghezza(tipo));
     if (!nome || presenti.has(nome.toLowerCase())) continue;
     presenti.add(nome.toLowerCase());
-    dati[tipo].push(NUOVO[tipo](nome));
+    dati[tipo].push(NUOVO[tipo](nome, dati, opzioni));
     aggiunti++;
   }
   return aggiunti;
@@ -401,7 +455,7 @@ export function controlla(dati) {
     if (!parti) { errori.push(`${chi}: la divisione «${l.divisione}» non si capisce.`); return; }
     const somma = parti.reduce((a, b) => a + b, 0);
     if (somma !== l.ore) errori.push(`${chi}: la divisione ${formattaDivisione(parti)} fa ${somma} ore, non ${l.ore}.`);
-    if (Math.max(...parti) > imp.ore) errori.push(`${chi}: una lezione da ${Math.max(...parti)} ore non sta in una giornata di ${imp.ore}.`);
+    if (Math.max(...parti) > oreGiorno(imp)) errori.push(`${chi}: una lezione da ${Math.max(...parti)} ore non sta in una giornata di ${oreGiorno(imp)}.`);
     const giorni = giorniUtili(dati, l);
     if (r.giorniDiversi.attiva && parti.length > giorni) {
       const testo = `${chi}: ${parti.length} lezioni (${formattaDivisione(parti)}) in ${giorni} giorni: `
@@ -414,6 +468,9 @@ export function controlla(dati) {
   for (const c of dati.classi) {
     const ore = oreDiClasse(dati, c.nome);
     const posti = postiClasse(dati, c);
+    if (aTempoProlungato(dati, c) && !c.rientri.some((g) => imp.giorni.includes(g))) {
+      avvisi.push(`${c.nome} è a tempo prolungato ma non ha giorni di rientro: scegli quali nella scheda Classi.`);
+    }
     if (ore > posti) errori.push(`${c.nome}: ${ore} ore di lezione ma solo ${posti} ore di scuola nella settimana.`);
     else if (ore < posti) {
       avvisi.push(`${c.nome}: ${ore} ore di lezione su ${posti} ore di scuola. Senza ore buche, `
@@ -509,8 +566,8 @@ export function generaFet(dati) {
     ...imp.giorni.flatMap((g) => ["<Day>", tag("Name", NOMI_GIORNI[g]), "</Day>"]),
   ]), "");
   parti.push(blocco("Hours_List", [
-    `<Number_of_Hours>${imp.ore}</Number_of_Hours>`,
-    ...Array.from({ length: imp.ore }, (_, k) => ["<Hour>", tag("Name", nomeOra(k + 1)), "</Hour>"]).flat(),
+    `<Number_of_Hours>${oreGiorno(imp)}</Number_of_Hours>`,
+    ...Array.from({ length: oreGiorno(imp) }, (_, k) => ["<Hour>", tag("Name", nomeOra(k + 1)), "</Hour>"]).flat(),
   ]), "");
 
   parti.push(blocco("Subjects_List", materie.flatMap((m) => ["<Subject>", tag("Name", m), tag("Comments", ""), "</Subject>"])), "");
@@ -553,7 +610,7 @@ export function generaFet(dati) {
   tempo.push(vincolo("ConstraintStudentsMaxGapsPerWeek", 100, [tag("Max_Gaps", 0)]));
   tempo.push(vincolo("ConstraintStudentsEarlyMaxBeginningsAtSecondHour", 100, [tag("Max_Beginnings_At_Second_Hour", 0)]));
   for (const c of dati.classi) {
-    const chiuse = chiuseValide(imp, c.chiuse);
+    const chiuse = chiuseClasse(dati, c);
     if (chiuse.length) tempo.push(vincolo("ConstraintStudentsSetNotAvailableTimes", 100, [tag("Students", c.nome), ...caselleNonDisponibili(imp, chiuse)]));
   }
   for (const d of dati.docenti) {
@@ -562,7 +619,7 @@ export function generaFet(dati) {
     // per FET le indisponibilità sono sempre obbligatorie.
     const libero = giornoLiberoDi(dati, d);
     if (GIORNI.includes(libero)) {
-      chiuse = [...new Set([...chiuse, ...slotDelGiorno(libero, imp.ore)])];
+      chiuse = [...new Set([...chiuse, ...slotDelGiorno(libero, oreGiorno(imp))])];
       chiuse = slotSettimana(imp).filter((s) => chiuse.includes(s));
     }
     if (chiuse.length) tempo.push(vincolo("ConstraintTeacherNotAvailableTimes", 100, [tag("Teacher", d.nome), ...caselleNonDisponibili(imp, chiuse)]));

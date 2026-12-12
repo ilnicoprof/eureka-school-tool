@@ -33,6 +33,17 @@ if (process.argv[1] === "sabato") {
   dati.docenti.find((d) => d.nome === "C. N.").chiuse.push("sab-1", "sab-2", "sab-3", "sab-4", "sab-5");
   dati.spazi[0].posti = 2;
 }
+if (process.argv[1] === "prolungato") {
+  // 3A a tempo prolungato: rientri lunedì e mercoledì, 3 ore dopo la mensa, 36 ore.
+  Object.assign(dati.impostazioni, { prolungato: true, orePomeriggio: 3, giorniRientro: ["lun", "mer"] });
+  const terza = dati.classi.find((c) => c.nome === "3A");
+  terza.prolungato = true;
+  terza.rientri = ["lun", "mer"];
+  dati.lezioni.push(
+    { materia: "Laboratorio scientifico", docenti: ["A. V."], classi: ["3A"], ore: 3, divisione: "3", spazio: "" },
+    { materia: "Laboratorio di italiano", docenti: ["L. B."], classi: ["3A"], ore: 3, divisione: "3", spazio: "" },
+  );
+}
 process.stdout.write(generaFet(dati));
 """
 
@@ -185,6 +196,10 @@ class TestOrarioConFet(unittest.TestCase):
         errori = self.prova_con_fet("sabato")
         self.assertEqual(errori, [], "\n".join(errori))
 
+    def test_fet_rispetta_il_tempo_prolungato(self):
+        errori = self.prova_con_fet("prolungato")
+        self.assertEqual(errori, [], "\n".join(errori))
+
     def prova_con_fet(self, variante):
         fet = subprocess.run(
             ["node", "--input-type=module", "-e", GENERA, variante],
@@ -192,6 +207,8 @@ class TestOrarioConFet(unittest.TestCase):
         ).stdout
         self.assertIn("<ConstraintActivityPreferredRooms>", fet)
         self.assertIn("<ConstraintRoomNotAvailableTimes>", fet)
+        if variante == "prolungato":
+            self.assertIn("<Number_of_Hours>9</Number_of_Hours>", fet)
         if variante == "sabato":
             self.assertIn("<ConstraintTeacherMaxDaysPerWeek>", fet)
             self.assertIn("<Name>Sabato</Name>", fet)

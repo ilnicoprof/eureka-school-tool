@@ -21,11 +21,17 @@ che cosa sa gestire e che cosa serve. Poi le schede numerate, in ordine.
 1. **Scuola**: per prima cosa la settimana, **corta** (da lunedì a venerdì, come
    in quasi tutte le medie) o **lunga** (anche il sabato); con la settimana corta
    non esiste il giorno libero dei docenti, e la pagina non lo propone. Poi le ore
-   al giorno: con il tempo prolungato, quelle della giornata più lunga (pomeriggio
-   compreso).
-2. **Classi**: si scrivono o si incollano (una per riga). Per ogni classe si
-   aprono le *ore di scuola* e si segnano con ✕ le ore in cui la classe non ha
-   lezione: un'uscita anticipata, i pomeriggi del tempo normale. Accanto, il
+   del mattino e il **tempo scuola**: *solo tempo normale* oppure *anche tempo
+   prolungato*. Con il prolungato si indicano le ore del pomeriggio (dopo la mensa,
+   che non è un'ora di lezione) e i giorni di rientro abituali.
+2. **Classi**: si scrivono o si incollano (una per riga); se la scuola ha il
+   prolungato, si può spuntare *a tempo prolungato* prima di aggiungerle. Per ogni
+   classe si sceglie **tempo normale** o **tempo prolungato**: le classi a
+   prolungato hanno i giorni di rientro della scuola, che si possono cambiare classe
+   per classe con i bottoncini dei giorni. I pomeriggi senza rientro li chiude la
+   pagina (—): una classe a tempo normale fa 30 ore, una a prolungato 36, senza
+   segnare nulla. Nelle *ore di scuola* si segnano con ✕ solo le altre ore senza
+   lezione, per esempio un'uscita anticipata. Accanto, il
    conto *ore assegnate / ore di scuola*: verde se tornano, giallo se ne mancano,
    rosso se sono troppe.
 3. **Docenti**: come le classi. Per ognuno:

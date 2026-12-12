@@ -83,6 +83,26 @@ fieldset.settimana legend { width: 100%; }
 .scelta-settimana input:checked + span { background: var(--inchiostro); color: var(--carta); box-shadow: 3px 3px 0 var(--accento); }
 .scelta-settimana input:focus-visible + span { outline: 3px solid var(--accento); outline-offset: 2px; }
 
+/* Tempo prolungato */
+.prolungato { border-left: 3px solid var(--riga); padding-left: .9rem; margin: .2rem 0 .6rem; }
+.aggiungi-nomi .invia { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; }
+td.tempo select { padding: 5px 8px; }
+.rientri { display: flex; flex-wrap: wrap; gap: 4px; margin-top: .35rem; }
+.chip-giorno { position: relative; cursor: pointer; }
+.chip-giorno input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.chip-giorno span {
+  display: inline-block; min-width: 2.6rem; text-align: center; font-size: .82rem; font-weight: 800;
+  padding: 1px 7px; border: 1.5px solid var(--inchiostro); border-radius: 999px; background: var(--biglietto);
+}
+.chip-giorno input:checked + span { background: var(--viola); color: var(--viola-testo); }
+.chip-giorno input:focus-visible + span { outline: 3px solid var(--accento); outline-offset: 2px; }
+.griglia tr.primo-pomeriggio th, .griglia tr.primo-pomeriggio td { padding-top: .6rem; }
+.griglia tbody th small { display: block; font-family: var(--f-mano); font-weight: 400; font-size: .8rem; color: var(--tenue); line-height: 1; }
+span.casella.fuori {
+  display: inline-flex; align-items: center; justify-content: center; width: 2.6rem; height: 1.9rem;
+  border: 1.5px dashed var(--riga); border-radius: 6px; color: var(--tenue);
+}
+
 /* Spazi */
 label.posti { white-space: nowrap; font-weight: 700; }
 
@@ -110,7 +130,7 @@ ul.controlli.errori li { font-weight: 700; }
 @media (max-width: 560px) {
   #riepilogo .numeri { grid-template-columns: 1fr 1fr; gap: 10px; }
   #riepilogo .numeri span { font-size: 1.45rem; }
-  button.casella, span.casella.libera { width: 2.1rem; }
+  button.casella, span.casella.libera, span.casella.fuori { width: 2.1rem; }
 }
 
 /* Schermi stretti: ogni riga degli elenchi diventa un bigliettino, i campi uno sotto l'altro */
