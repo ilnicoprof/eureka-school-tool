@@ -18,6 +18,14 @@ l'uso scolastico basta. Le circolari pubblicate la sera arrivano con il primo
 controllo del mattino, comunque prima dell'ingresso.
 Per cambiare orari basta modificare la riga `cron` in `.github/workflows/circolari.yml`.
 
+**Fascia oraria di sicurezza.** GitHub non garantisce gli orari delle esecuzioni
+programmate: nel primo giorno reale ha saltato tutti i controlli diurni e ne ha
+fatto partire uno alle 3:22 di notte, che ha recapitato le circolari della sera prima.
+Per questo lo script guarda l'ora italiana e fuori dalla fascia
+`CIRCOLARI_FASCIA_ORARIA` (predefinita `7-20`, cioè 7:00-19:59) non controlla e non
+invia: le circolari restano "nuove" e arrivano col primo controllo in fascia.
+Il lancio a mano da *Run workflow* ignora la fascia.
+
 ## Perché GitHub Actions
 
 Nessun server da tenere acceso, nessun costo. Con un repository **pubblico** i minuti

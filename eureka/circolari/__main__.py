@@ -5,8 +5,13 @@ Settings → Secrets and variables → Actions → Variables). Si può indicare 
 oppure la pagina delle circolari del sito: "/feed/" viene aggiunto da solo.
 Per trovare l'indirizzo giusto: python -m eureka.circolari.trova_feed <sito>
 
+Fuori dalla fascia oraria CIRCOLARI_FASCIA_ORARIA (ora italiana, predefinita
+"7-20": dalle 7:00 alle 19:59) lo script non controlla e non invia: le esecuzioni
+programmate di GitHub a volte partono con ore di ritardo, anche di notte.
+
 Uso:
     python -m eureka.circolari                 # esecuzione normale (workflow)
+    python -m eureka.circolari --ignora-orario # anche fuori fascia (lancio a mano)
     python -m eureka.circolari --dry-run       # mostra cosa invierebbe, non invia e non salva
     python -m eureka.circolari --feed file.xml # legge un feed da file locale (test)
 
@@ -23,6 +28,7 @@ import os
 import sys
 import urllib.error
 import xml.etree.ElementTree as ET
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -31,9 +37,24 @@ from eureka.comune.notifiche import Canale, ErroreInvio, canali_configurati
 from eureka.comune.stato import Stato
 
 VARIABILE_FEED = "CIRCOLARI_FEED_URL"
+VARIABILE_FASCIA = "CIRCOLARI_FASCIA_ORARIA"
+FASCIA_PREDEFINITA = "7-20"
 RADICE = Path(__file__).resolve().parents[2]
 STATO = RADICE / "data" / "circolari" / "seen.json"
 FUSO = ZoneInfo("Europe/Rome")
+
+
+def leggi_fascia(testo: str) -> tuple[int, int]:
+    """"7-20" -> (7, 20): dalle 7:00 alle 19:59. Solleva ValueError se non valida."""
+    inizio, fine = (int(parte) for parte in testo.replace(" ", "").split("-"))
+    if not (0 <= inizio < fine <= 24):
+        raise ValueError(testo)
+    return inizio, fine
+
+
+def in_fascia(adesso: datetime, fascia: tuple[int, int]) -> bool:
+    inizio, fine = fascia
+    return inizio <= adesso.astimezone(FUSO).hour < fine
 
 
 def componi_messaggio(voce: feed_rss.VoceFeed) -> str:
@@ -151,6 +172,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--stato", type=Path, default=STATO, help="file di stato")
     parser.add_argument("--dry-run", action="store_true", help="non invia e non salva")
+    parser.add_argument(
+        "--ignora-orario", action="store_true", help="controlla anche fuori fascia oraria"
+    )
     args = parser.parse_args(argv)
     if not args.feed:
         print(
@@ -158,6 +182,22 @@ def main(argv: list[str] | None = None) -> int:
             f"{VARIABILE_FEED} (vedi docs/configurazione.md)."
         )
         return 2
+    testo_fascia = os.environ.get(VARIABILE_FASCIA, "").strip() or FASCIA_PREDEFINITA
+    try:
+        fascia = leggi_fascia(testo_fascia)
+    except ValueError:
+        print(
+            f"::error::{VARIABILE_FASCIA}={testo_fascia!r} non è valida: "
+            f"scrivi due ore separate da un trattino, es. {FASCIA_PREDEFINITA}."
+        )
+        return 2
+    adesso = datetime.now(FUSO)
+    if not args.ignora_orario and not in_fascia(adesso, fascia):
+        print(
+            f"Sono le {adesso:%H:%M} in Italia, fuori dalla fascia {fascia[0]}-{fascia[1]}: "
+            "nessun controllo. Le circolari arriveranno col primo controllo in fascia."
+        )
+        return 0
     return esegui(args.feed, args.stato, canali_configurati(), dry_run=args.dry_run)
 
 

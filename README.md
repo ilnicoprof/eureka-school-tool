@@ -60,6 +60,7 @@ docs/                configurazione e scelte di progetto
 | Nome | Tipo | Serve a |
 |---|---|---|
 | `CIRCOLARI_FEED_URL` | Variable | feed (o pagina) delle circolari del sito |
+| `CIRCOLARI_FASCIA_ORARIA` | Variable (facoltativa) | ore in cui il bot può scrivere, ora italiana; predefinita `7-20` |
 | `WHATSAPP_PHONE`, `WHATSAPP_APIKEY` | Secret | notifiche WhatsApp via CallMeBot |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Secret | notifiche Telegram |
 

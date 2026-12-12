@@ -5,10 +5,11 @@ import os
 import tempfile
 import urllib.error
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
-from eureka.circolari.__main__ import componi_messaggio, esegui, main
+from eureka.circolari.__main__ import FUSO, componi_messaggio, esegui, in_fascia, leggi_fascia, main
 from eureka.circolari.trova_feed import candidati, feed_dichiarati
 from eureka.comune.feed import leggi, normalizza_url, scarica
 from eureka.comune.notifiche import ErroreInvio, canali_configurati
@@ -212,6 +213,62 @@ class TestSitoCapriccioso(unittest.TestCase):
             esito = esegui("https://scuola.example.it/circolare/", self.stato, [CanaleFinto()], stampa=righe.append)
         self.assertEqual(esito, 1)
         self.assertIn("CIRCOLARI_FEED_URL", righe[0])
+
+
+class TestFasciaOraria(unittest.TestCase):
+    """GitHub ha fatto partire un controllo programmato alle 3:22 di notte."""
+
+    def ora(self, testo):
+        return datetime.fromisoformat(testo)
+
+    def test_leggi_fascia(self):
+        self.assertEqual(leggi_fascia("7-20"), (7, 20))
+        self.assertEqual(leggi_fascia(" 6 - 22 "), (6, 22))
+        for sbagliata in ("20-7", "7", "sette-venti", "7-25"):
+            with self.subTest(sbagliata=sbagliata), self.assertRaises(ValueError):
+                leggi_fascia(sbagliata)
+
+    def test_ora_italiana_anche_se_github_usa_utc(self):
+        fascia = (7, 20)
+        self.assertFalse(in_fascia(self.ora("2026-12-12T02:22:00+00:00"), fascia))  # 3:22 in Italia
+        self.assertFalse(in_fascia(self.ora("2026-12-12T05:30:00+00:00"), fascia))  # 6:30
+        self.assertTrue(in_fascia(self.ora("2026-12-12T06:07:00+00:00"), fascia))   # 7:07
+        self.assertTrue(in_fascia(self.ora("2026-12-12T18:59:00+00:00"), fascia))   # 19:59
+        self.assertFalse(in_fascia(self.ora("2026-12-12T19:00:00+00:00"), fascia))  # 20:00
+        self.assertTrue(in_fascia(self.ora("2026-07-01T17:07:00+00:00"), fascia))   # 19:07 ora legale
+
+    def _main_alle(self, testo_ora, *argomenti, fascia=""):
+        adesso = self.ora(testo_ora).astimezone(FUSO)
+        finto = mock.MagicMock(wraps=datetime)
+        finto.now.return_value = adesso
+        ambiente = {"CIRCOLARI_FEED_URL": "https://scuola.example.it/circolare/",
+                    "CIRCOLARI_FASCIA_ORARIA": fascia}
+        with mock.patch.dict(os.environ, ambiente), \
+             mock.patch("eureka.circolari.__main__.datetime", finto), \
+             mock.patch("eureka.circolari.__main__.esegui", return_value=0) as esegui_finto, \
+             contextlib.redirect_stdout(io.StringIO()) as uscita:
+            esito = main(list(argomenti))
+        return esito, esegui_finto.called, uscita.getvalue()
+
+    def test_di_notte_non_controlla(self):
+        esito, controllato, uscita = self._main_alle("2026-12-12T02:22:00+00:00")
+        self.assertEqual(esito, 0)
+        self.assertFalse(controllato)
+        self.assertIn("fuori dalla fascia", uscita)
+
+    def test_di_giorno_controlla(self):
+        self.assertTrue(self._main_alle("2026-12-12T09:07:00+00:00")[1])
+
+    def test_lanciato_a_mano_controlla_sempre(self):
+        self.assertTrue(self._main_alle("2026-12-12T02:22:00+00:00", "--ignora-orario")[1])
+
+    def test_fascia_personalizzata(self):
+        self.assertTrue(self._main_alle("2026-12-12T20:30:00+00:00", fascia="7-22")[1])  # 21:30
+
+    def test_fascia_scritta_male(self):
+        esito, controllato, uscita = self._main_alle("2026-12-12T09:07:00+00:00", fascia="sera")
+        self.assertEqual(esito, 2)
+        self.assertFalse(controllato)
 
 
 class TestConfigurazione(unittest.TestCase):
