@@ -1,0 +1,529 @@
+// Logica della pagina dell'orario: i dati della scuola con le parole della scuola
+// (classi, docenti, cattedre, giorno libero, compresenze) e la loro traduzione nel
+// file che legge FET, il programma libero che calcola l'orario.
+// Nessun accesso alla pagina: si prova con `node --test tests/orario/`.
+//
+// Il file .fet è XML. I nomi degli elementi sono quelli di FET 6 (provato con
+// fet-cl 6.8.5); le versioni successive leggono i file delle precedenti.
+
+export const GIORNI = ["lun", "mar", "mer", "gio", "ven", "sab"];
+export const NOMI_GIORNI = {
+  lun: "Lunedì", mar: "Martedì", mer: "Mercoledì", gio: "Giovedì", ven: "Venerdì", sab: "Sabato",
+};
+export const MAX_ORE = 10;
+export const VERSIONE_FET = "6.8.5";
+
+// Peso dei vincoli in FET: 100 = da rispettare sempre, sotto = se possibile.
+export const PESO_OBBLIGATORIO = 100;
+export const PESO_PREFERITO = 95;
+
+// Le materie della secondaria di primo grado, come suggerimento: si può scrivere altro.
+export const MATERIE = [
+  "Italiano", "Storia", "Geografia", "Approfondimento", "Matematica", "Scienze", "Inglese",
+  "Seconda lingua", "Tecnologia", "Arte e immagine", "Musica", "Scienze motorie",
+  "Religione / Alternativa", "Strumento", "Sostegno",
+];
+
+// ---------------------------------------------------------------------------
+// Dati
+
+export function regoleIniziali() {
+  return {
+    // Le classi non hanno ore buche ed entrano alla prima ora: in Italia è la regola,
+    // e non si cambia. Ore buche e ore al giorno dei docenti sono sempre obbligatorie:
+    // FET non accetta (o sconsiglia) questi vincoli con un peso più basso.
+    bucheDocenti: { attiva: true, max: 3 },
+    oreGiornoDocenti: { attiva: true, max: 5 },
+    // Le ore della stessa materia in giorni diversi: di solito «se possibile».
+    giorniDiversi: { attiva: true, obbligatoria: false },
+  };
+}
+
+export function datiVuoti() {
+  return {
+    versione: 1,
+    impostazioni: { scuola: "", giorni: ["lun", "mar", "mer", "gio", "ven"], ore: 6 },
+    classi: [],
+    docenti: [],
+    lezioni: [],
+    regole: regoleIniziali(),
+    ultimoBackup: "",
+  };
+}
+
+const intero = (v, min, max, base) => {
+  const n = Math.trunc(Number(v));
+  return Number.isFinite(n) && n >= min && n <= max ? n : base;
+};
+const testo = (v, max = 60) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+const elenco = (v) => (Array.isArray(v) ? v : []);
+
+// Riporta un backup (o dati scritti a mano) alla forma attesa, senza buttare via nulla di valido.
+export function normalizzaDati(grezzi) {
+  const base = datiVuoti();
+  if (!grezzi || typeof grezzi !== "object") return base;
+  const i = grezzi.impostazioni || {};
+  const giorni = GIORNI.filter((g) => elenco(i.giorni).includes(g));
+  base.impostazioni = {
+    scuola: testo(i.scuola, 80),
+    giorni: giorni.length ? giorni : base.impostazioni.giorni,
+    ore: intero(i.ore, 1, MAX_ORE, 6),
+  };
+  const slotValidi = (v) => elenco(v).filter((s) => /^(lun|mar|mer|gio|ven|sab)-\d+$/.test(s));
+  base.classi = elenco(grezzi.classi).filter((c) => testo(c?.nome))
+    .map((c) => ({ nome: testo(c.nome, 20), chiuse: slotValidi(c.chiuse) }));
+  base.docenti = elenco(grezzi.docenti).filter((d) => testo(d?.nome))
+    .map((d) => ({
+      nome: testo(d.nome, 40),
+      giornoLibero: ["", "uno", ...GIORNI].includes(d.giornoLibero) ? d.giornoLibero : "",
+      chiuse: slotValidi(d.chiuse),
+    }));
+  base.lezioni = elenco(grezzi.lezioni).map((l) => ({
+    materia: testo(l?.materia, 40),
+    docenti: elenco(l?.docenti).map((x) => testo(x, 40)).filter(Boolean),
+    classi: elenco(l?.classi).map((x) => testo(x, 20)).filter(Boolean),
+    ore: intero(l?.ore, 1, 40, 1),
+    divisione: testo(l?.divisione, 30),
+  })).filter((l) => l.materia && l.classi.length);
+  const r = grezzi.regole || {};
+  const regola = (nome, campi) => {
+    const sorgente = r[nome] || {};
+    const fatto = { ...base.regole[nome] };
+    for (const c of campi) if (c in sorgente) fatto[c] = c === "max" ? intero(sorgente.max, 0, 40, fatto.max) : !!sorgente[c];
+    base.regole[nome] = fatto;
+  };
+  regola("bucheDocenti", ["attiva", "max"]);
+  regola("oreGiornoDocenti", ["attiva", "max"]);
+  regola("giorniDiversi", ["attiva", "obbligatoria"]);
+  base.ultimoBackup = typeof grezzi.ultimoBackup === "string" ? grezzi.ultimoBackup : "";
+  return base;
+}
+
+// Una scuola inventata, per provare la pagina: 3 classi, iniziali puntate al posto dei nomi.
+export function datiEsempio() {
+  const dati = datiVuoti();
+  dati.impostazioni.scuola = "Scuola di prova";
+  dati.classi = ["1A", "2A", "3A"].map((nome) => ({ nome, chiuse: [] }));
+  const docenti = [
+    ["M. R.", "uno"], ["L. B.", ""], ["A. V.", "mer"], ["G. C.", ""], ["S. T.", "uno"],
+    ["P. F.", ""], ["E. D.", ""], ["C. N.", ""], ["F. G.", ""], ["R. P.", ""], ["D. S.", ""],
+  ];
+  dati.docenti = docenti.map(([nome, giornoLibero]) => ({ nome, giornoLibero, chiuse: [] }));
+  // C. N. è uno spezzone: insegna altrove il giovedì e il venerdì.
+  dati.docenti.find((d) => d.nome === "C. N.").chiuse = [
+    ...slotDelGiorno("gio", 6), ...slotDelGiorno("ven", 6),
+  ];
+  const cattedra = (docente, materia, ore, classi = ["1A", "2A", "3A"]) => classi
+    .map((classe) => ({ materia, docenti: [docente], classi: [classe], ore, divisione: "" }));
+  dati.lezioni = [
+    ...cattedra("M. R.", "Italiano", 6, ["1A", "2A"]),
+    ...cattedra("L. B.", "Italiano", 6, ["3A"]),
+    ...cattedra("M. R.", "Storia e geografia", 3, ["1A", "2A"]),
+    ...cattedra("L. B.", "Storia e geografia", 3, ["3A"]),
+    ...cattedra("L. B.", "Approfondimento", 1),
+    ...cattedra("A. V.", "Matematica e scienze", 6),
+    ...cattedra("G. C.", "Inglese", 3),
+    ...cattedra("S. T.", "Seconda lingua", 2),
+    ...cattedra("P. F.", "Tecnologia", 2),
+    ...cattedra("E. D.", "Arte e immagine", 2),
+    ...cattedra("C. N.", "Musica", 2),
+    ...cattedra("F. G.", "Scienze motorie", 2),
+  ];
+  // Arte in blocco da 2 ore, Religione e Alternativa nella stessa ora.
+  for (const l of dati.lezioni) if (l.materia === "Arte e immagine") l.divisione = "2";
+  dati.lezioni.push(...["1A", "2A", "3A"].map((classe) => ({
+    materia: "Religione / Alternativa", docenti: ["R. P.", "D. S."], classi: [classe], ore: 1, divisione: "",
+  })));
+  // In 3A una compresenza: Tecnologia con il docente di sostegno.
+  dati.docenti.push({ nome: "B. M.", giornoLibero: "", chiuse: [] });
+  dati.lezioni.find((l) => l.materia === "Tecnologia" && l.classi[0] === "3A").docenti.push("B. M.");
+  return dati;
+}
+
+// ---------------------------------------------------------------------------
+// Ore, caselle e divisioni
+
+export const slot = (giorno, ora) => `${giorno}-${ora}`;
+export const slotDelGiorno = (giorno, ore) => Array.from({ length: ore }, (_, k) => slot(giorno, k + 1));
+export const nomeOra = (n) => `${n}ª`;
+
+// Caselle della settimana in cui la scuola fa lezione.
+export function slotSettimana(imp) {
+  return imp.giorni.flatMap((g) => slotDelGiorno(g, imp.ore));
+}
+
+// Le caselle chiuse che cadono davvero nella settimana impostata
+// (se si tolgono un giorno o un'ora, le vecchie restano salvate ma non contano).
+export function chiuseValide(imp, chiuse) {
+  const valide = new Set(slotSettimana(imp));
+  return chiuse.filter((s) => valide.has(s));
+}
+
+// "2+2+1+1", "2 2 1 1" o "2,2,1,1" → [2, 2, 1, 1]; null se non si capisce.
+export function leggiDivisione(t) {
+  const parti = String(t ?? "").trim().split(/[\s+,;]+/).filter(Boolean);
+  if (!parti.length || !parti.every((p) => /^\d+$/.test(p))) return null;
+  const numeri = parti.map(Number);
+  return numeri.every((n) => n > 0) ? numeri : null;
+}
+
+// Senza indicazioni: una lezione al giorno finché bastano i giorni, poi lezioni più lunghe.
+// 3 ore → 1+1+1; 6 ore in 5 giorni → 2+1+1+1+1.
+export function divisioneAutomatica(ore, giorni) {
+  if (ore <= giorni) return Array(ore).fill(1);
+  const base = Math.floor(ore / giorni);
+  const resto = ore % giorni;
+  return [...Array(resto).fill(base + 1), ...Array(giorni - resto).fill(base)];
+}
+
+// I giorni in cui una lezione può cadere: quelli di scuola, meno il giorno libero
+// e i giorni di indisponibilità completa dei suoi docenti.
+export function giorniUtili(dati, lezione) {
+  const imp = dati.impostazioni;
+  let giorni = imp.giorni.length;
+  for (const nome of lezione.docenti) {
+    const d = dati.docenti.find((x) => x.nome === nome);
+    if (d) giorni = Math.min(giorni, postiDocente(dati, d).giorni);
+  }
+  return Math.max(1, giorni);
+}
+
+export function divisioneDi(lezione, dati) {
+  if (lezione.divisione) return leggiDivisione(lezione.divisione);
+  return divisioneAutomatica(lezione.ore, giorniUtili(dati, lezione));
+}
+
+export const formattaDivisione = (parti) => parti.join("+");
+
+// ---------------------------------------------------------------------------
+// Conti per classi e docenti
+
+export function oreDiClasse(dati, nome) {
+  return dati.lezioni.filter((l) => l.classi.includes(nome)).reduce((s, l) => s + l.ore, 0);
+}
+
+export function oreDiDocente(dati, nome) {
+  return dati.lezioni.filter((l) => l.docenti.includes(nome)).reduce((s, l) => s + l.ore, 0);
+}
+
+export function postiClasse(dati, classe) {
+  const imp = dati.impostazioni;
+  return slotSettimana(imp).length - chiuseValide(imp, classe.chiuse).length;
+}
+
+// Le ore in cui un docente può insegnare, tenendo conto delle indisponibilità
+// e del giorno libero (se è un giorno preciso; se è "uno qualsiasi" toglie il giorno
+// in cui è disponibile più a lungo, cioè il caso più favorevole).
+export function postiDocente(dati, docente) {
+  const imp = dati.impostazioni;
+  const chiuse = new Set(chiuseValide(imp, docente.chiuse));
+  const perGiorno = imp.giorni.map((g) => ({
+    giorno: g,
+    ore: slotDelGiorno(g, imp.ore).filter((s) => !chiuse.has(s)).length,
+  }));
+  let giorni = perGiorno;
+  if (GIORNI.includes(docente.giornoLibero)) giorni = perGiorno.filter((x) => x.giorno !== docente.giornoLibero);
+  else if (docente.giornoLibero === "uno") {
+    const piuLungo = Math.max(...perGiorno.map((x) => x.ore));
+    const k = perGiorno.findIndex((x) => x.ore === piuLungo);
+    giorni = perGiorno.filter((_, i) => i !== k);
+  }
+  const maxGiorno = dati.regole.oreGiornoDocenti.attiva ? dati.regole.oreGiornoDocenti.max : imp.ore;
+  return {
+    ore: giorni.reduce((s, x) => s + x.ore, 0),
+    conTetto: giorni.reduce((s, x) => s + Math.min(x.ore, maxGiorno), 0),
+    giorni: giorni.filter((x) => x.ore > 0).length,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Modifiche che toccano più elenchi
+
+// Cambia il nome di una classe o di un docente anche nelle lezioni.
+export function rinomina(dati, tipo, vecchio, nuovo) {
+  nuovo = testo(nuovo, tipo === "classi" ? 20 : 40);
+  if (!nuovo || nuovo === vecchio) return false;
+  if (dati[tipo].some((x) => x.nome.toLowerCase() === nuovo.toLowerCase())) {
+    throw new Error(`Esiste già ${tipo === "classi" ? "una classe" : "un docente"} con il nome «${nuovo}».`);
+  }
+  dati[tipo].find((x) => x.nome === vecchio).nome = nuovo;
+  for (const l of dati.lezioni) l[tipo] = l[tipo].map((x) => (x === vecchio ? nuovo : x));
+  return true;
+}
+
+// Toglie una classe o un docente. Le lezioni rimaste senza classi spariscono;
+// quelle rimaste senza docenti restano, e i controlli lo segnalano.
+export function elimina(dati, tipo, nome) {
+  dati[tipo] = dati[tipo].filter((x) => x.nome !== nome);
+  for (const l of dati.lezioni) l[tipo] = l[tipo].filter((x) => x !== nome);
+  dati.lezioni = dati.lezioni.filter((l) => l.classi.length);
+}
+
+// Aggiunge nomi da un testo incollato: uno per riga, oppure separati da virgole.
+// Restituisce quanti sono stati aggiunti; i doppioni si saltano.
+export function aggiungiNomi(dati, tipo, t) {
+  const presenti = new Set(dati[tipo].map((x) => x.nome.toLowerCase()));
+  let aggiunti = 0;
+  for (const grezzo of String(t).split(/[\n,;\t]+/)) {
+    const nome = testo(grezzo, tipo === "classi" ? 20 : 40);
+    if (!nome || presenti.has(nome.toLowerCase())) continue;
+    presenti.add(nome.toLowerCase());
+    dati[tipo].push(tipo === "classi" ? { nome, chiuse: [] } : { nome, giornoLibero: "", chiuse: [] });
+    aggiunti++;
+  }
+  return aggiunti;
+}
+
+// Aggiunge una cattedra: una lezione per classe, oppure una sola lezione con
+// tutte le classi insieme (classi aperte, attività comuni).
+export function aggiungiCattedra(dati, { materia, docenti, classi, ore, divisione = "", insieme = false }) {
+  materia = testo(materia, 40);
+  docenti = [...new Set(elenco(docenti).map((x) => testo(x, 40)).filter(Boolean))];
+  classi = [...new Set(elenco(classi).map((x) => testo(x, 20)).filter(Boolean))];
+  ore = intero(ore, 1, 40, 0);
+  divisione = testo(divisione, 30);
+  if (!materia) throw new Error("Scrivi la materia.");
+  if (!docenti.length) throw new Error("Scegli almeno un docente.");
+  if (!classi.length) throw new Error("Scegli almeno una classe.");
+  if (!ore) throw new Error("Le ore a settimana devono essere un numero da 1 a 40.");
+  if (divisione) {
+    const parti = leggiDivisione(divisione);
+    if (!parti) throw new Error("La divisione si scrive con numeri e +, per esempio 2+2+1+1.");
+    if (parti.reduce((a, b) => a + b, 0) !== ore) {
+      throw new Error(`La divisione ${formattaDivisione(parti)} fa ${parti.reduce((a, b) => a + b, 0)} ore, non ${ore}.`);
+    }
+    divisione = formattaDivisione(parti);
+  }
+  const nuove = insieme
+    ? [{ materia, docenti, classi, ore, divisione }]
+    : classi.map((c) => ({ materia, docenti: [...docenti], classi: [c], ore, divisione }));
+  dati.lezioni.push(...nuove);
+  return nuove.length;
+}
+
+// ---------------------------------------------------------------------------
+// Controlli prima dell'esportazione: ciò che FET non potrebbe mai risolvere,
+// detto in italiano e con il nome di chi è coinvolto.
+
+export function controlla(dati) {
+  const imp = dati.impostazioni;
+  const r = dati.regole;
+  const errori = [];
+  const avvisi = [];
+  const nomiClassi = new Set(dati.classi.map((c) => c.nome));
+  const nomiDocenti = new Set(dati.docenti.map((d) => d.nome));
+
+  if (!dati.classi.length) errori.push("Non c'è nessuna classe.");
+  if (!dati.docenti.length) errori.push("Non c'è nessun docente.");
+  if (!dati.lezioni.length) errori.push("Non c'è nessuna lezione: aggiungi le cattedre.");
+
+  const doppi = (lista) => lista.map((x) => x.nome.toLowerCase()).filter((n, i, a) => a.indexOf(n) !== i);
+  for (const n of new Set(doppi(dati.classi))) errori.push(`Due classi si chiamano «${n}».`);
+  for (const n of new Set(doppi(dati.docenti))) errori.push(`Due docenti si chiamano «${n}».`);
+  for (const n of dati.classi.filter((c) => nomiDocenti.has(c.nome)).map((c) => c.nome)) {
+    errori.push(`«${n}» è sia una classe sia un docente: per FET i nomi devono essere diversi.`);
+  }
+
+  dati.lezioni.forEach((l) => {
+    const chi = `${l.materia} in ${l.classi.join(", ")}`;
+    for (const c of l.classi) if (!nomiClassi.has(c)) errori.push(`${chi}: la classe ${c} non è nell'elenco.`);
+    for (const d of l.docenti) if (!nomiDocenti.has(d)) errori.push(`${chi}: ${d} non è tra i docenti.`);
+    if (!l.docenti.length) avvisi.push(`${chi} non ha un docente: FET la colloca lo stesso, ma nessuno la copre.`);
+    const parti = divisioneDi(l, dati);
+    if (!parti) { errori.push(`${chi}: la divisione «${l.divisione}» non si capisce.`); return; }
+    const somma = parti.reduce((a, b) => a + b, 0);
+    if (somma !== l.ore) errori.push(`${chi}: la divisione ${formattaDivisione(parti)} fa ${somma} ore, non ${l.ore}.`);
+    if (Math.max(...parti) > imp.ore) errori.push(`${chi}: una lezione da ${Math.max(...parti)} ore non sta in una giornata di ${imp.ore}.`);
+    const giorni = giorniUtili(dati, l);
+    if (r.giorniDiversi.attiva && parti.length > giorni) {
+      const testo = `${chi}: ${parti.length} lezioni (${formattaDivisione(parti)}) in ${giorni} giorni: `
+        + "almeno due cadranno nello stesso giorno.";
+      if (r.giorniDiversi.obbligatoria) errori.push(`${testo} Unisci qualche ora o rendi la regola «se possibile».`);
+      else avvisi.push(`${testo} Se non va bene, unisci qualche ora.`);
+    }
+  });
+
+  for (const c of dati.classi) {
+    const ore = oreDiClasse(dati, c.nome);
+    const posti = postiClasse(dati, c);
+    if (ore > posti) errori.push(`${c.nome}: ${ore} ore di lezione ma solo ${posti} ore di scuola nella settimana.`);
+    else if (ore < posti) {
+      avvisi.push(`${c.nome}: ${ore} ore di lezione su ${posti} ore di scuola. Senza ore buche, `
+        + `${posti - ore === 1 ? "un'ora resterà libera" : `${posti - ore} ore resteranno libere`} in fondo a qualche giornata.`);
+    }
+  }
+
+  for (const d of dati.docenti) {
+    const ore = oreDiDocente(dati, d.nome);
+    const posti = postiDocente(dati, d);
+    if (!ore) { avvisi.push(`${d.nome} non ha lezioni.`); continue; }
+    if (ore > posti.ore) {
+      errori.push(`${d.nome}: ${ore} ore di lezione ma solo ${posti.ore} ore libere nella settimana`
+        + `${d.giornoLibero ? " (con il giorno libero)" : ""}.`);
+    } else if (r.oreGiornoDocenti.attiva && ore > posti.conTetto) {
+      errori.push(`${d.nome}: ${ore} ore non stanno in ${posti.giorni} giorni con al massimo ${r.oreGiornoDocenti.max} ore al giorno.`);
+    }
+  }
+
+  return { errori: [...new Set(errori)], avvisi: [...new Set(avvisi)] };
+}
+
+// ---------------------------------------------------------------------------
+// Il file per FET
+
+const xml = (v) => String(v).replace(/[&<>"']/g, (c) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;",
+})[c]);
+
+const tag = (nome, valore, rientro = "\t") => `${rientro}<${nome}>${xml(valore)}</${nome}>`;
+
+function blocco(nome, righe) {
+  return [`<${nome}>`, ...righe, `</${nome}>`].join("\n");
+}
+
+function vincolo(nome, peso, righe) {
+  return blocco(nome, [
+    tag("Weight_Percentage", peso),
+    ...righe,
+    tag("Active", "true"),
+    tag("Comments", ""),
+  ]);
+}
+
+function caselleNonDisponibili(imp, chiuse) {
+  const righe = [tag("Number_of_Not_Available_Times", chiuse.length)];
+  for (const s of chiuse) {
+    const [g, o] = s.split("-");
+    righe.push("\t<Not_Available_Time>", tag("Day", NOMI_GIORNI[g], "\t\t"),
+      tag("Hour", nomeOra(Number(o)), "\t\t"), "\t</Not_Available_Time>");
+  }
+  return righe;
+}
+
+// Le lezioni divise nelle singole attività di FET, con i loro numeri.
+export function attivita(dati) {
+  const imp = dati.impostazioni;
+  const gruppi = [];
+  let id = 1;
+  for (const l of dati.lezioni) {
+    const parti = divisioneDi(l, dati) || [l.ore];
+    const ids = parti.map(() => id++);
+    gruppi.push({ lezione: l, parti, ids });
+  }
+  return gruppi;
+}
+
+export function generaFet(dati) {
+  const imp = dati.impostazioni;
+  const r = dati.regole;
+  const peso = (obbligatoria) => (obbligatoria ? PESO_OBBLIGATORIO : PESO_PREFERITO);
+  const materie = [...new Set(dati.lezioni.map((l) => l.materia))].sort((a, b) => a.localeCompare(b, "it"));
+  const gruppi = attivita(dati);
+  const parti = [];
+
+  parti.push('<?xml version="1.0" encoding="UTF-8"?>', "", `<fet version="${VERSIONE_FET}">`, "",
+    "<Mode>Official</Mode>", "",
+    `<Institution_Name>${xml(imp.scuola || "Scuola")}</Institution_Name>`, "",
+    `<Comments>${xml("Preparato con Eureka! School Tool - Orario")}</Comments>`, "");
+
+  parti.push(blocco("Days_List", [
+    `<Number_of_Days>${imp.giorni.length}</Number_of_Days>`,
+    ...imp.giorni.flatMap((g) => ["<Day>", tag("Name", NOMI_GIORNI[g]), "</Day>"]),
+  ]), "");
+  parti.push(blocco("Hours_List", [
+    `<Number_of_Hours>${imp.ore}</Number_of_Hours>`,
+    ...Array.from({ length: imp.ore }, (_, k) => ["<Hour>", tag("Name", nomeOra(k + 1)), "</Hour>"]).flat(),
+  ]), "");
+
+  parti.push(blocco("Subjects_List", materie.flatMap((m) => ["<Subject>", tag("Name", m), tag("Comments", ""), "</Subject>"])), "");
+  parti.push("<Activity_Tags_List>\n</Activity_Tags_List>", "");
+
+  parti.push(blocco("Teachers_List", dati.docenti.flatMap((d) => [
+    "<Teacher>", tag("Name", d.nome), tag("Target_Number_of_Hours", 0),
+    "\t<Qualified_Subjects>\n\t</Qualified_Subjects>", tag("Comments", ""), "</Teacher>",
+  ])), "");
+
+  // Ogni classe è un "anno" di FET senza gruppi: la classe intera segue ogni lezione.
+  parti.push(blocco("Students_List", dati.classi.flatMap((c) => [
+    "<Year>", tag("Name", c.nome), tag("Number_of_Students", 0), tag("Comments", ""),
+    tag("Number_of_Categories", 0), tag("Separator", " "), "</Year>",
+  ])), "");
+
+  const righeAttivita = [];
+  for (const { lezione: l, parti: p, ids } of gruppi) {
+    const totale = p.reduce((a, b) => a + b, 0);
+    p.forEach((durata, k) => {
+      righeAttivita.push("<Activity>",
+        ...l.docenti.map((d) => tag("Teacher", d)),
+        tag("Subject", l.materia),
+        ...l.classi.map((c) => tag("Students", c)),
+        tag("Duration", durata), tag("Total_Duration", totale), tag("Id", ids[k]),
+        tag("Activity_Group_Id", ids.length > 1 ? ids[0] : 0),
+        tag("Active", "true"), tag("Comments", ""), "</Activity>");
+    });
+  }
+  parti.push(blocco("Activities_List", righeAttivita), "");
+  parti.push("<Buildings_List>\n</Buildings_List>", "", "<Rooms_List>\n</Rooms_List>", "");
+
+  // Vincoli di tempo
+  const tempo = [vincolo("ConstraintBasicCompulsoryTime", 100, [])];
+  // Le classi: niente ore buche, si entra alla prima ora.
+  tempo.push(vincolo("ConstraintStudentsMaxGapsPerWeek", 100, [tag("Max_Gaps", 0)]));
+  tempo.push(vincolo("ConstraintStudentsEarlyMaxBeginningsAtSecondHour", 100, [tag("Max_Beginnings_At_Second_Hour", 0)]));
+  for (const c of dati.classi) {
+    const chiuse = chiuseValide(imp, c.chiuse);
+    if (chiuse.length) tempo.push(vincolo("ConstraintStudentsSetNotAvailableTimes", 100, [tag("Students", c.nome), ...caselleNonDisponibili(imp, chiuse)]));
+  }
+  for (const d of dati.docenti) {
+    let chiuse = chiuseValide(imp, d.chiuse);
+    // Il giorno libero su un giorno preciso è un giorno intero di indisponibilità:
+    // per FET le indisponibilità sono sempre obbligatorie.
+    if (GIORNI.includes(d.giornoLibero) && imp.giorni.includes(d.giornoLibero)) {
+      chiuse = [...new Set([...chiuse, ...slotDelGiorno(d.giornoLibero, imp.ore)])];
+      chiuse = slotSettimana(imp).filter((s) => chiuse.includes(s));
+    }
+    if (chiuse.length) tempo.push(vincolo("ConstraintTeacherNotAvailableTimes", 100, [tag("Teacher", d.nome), ...caselleNonDisponibili(imp, chiuse)]));
+    if (d.giornoLibero === "uno") {
+      // FET accetta questo vincolo solo come obbligatorio.
+      tempo.push(vincolo("ConstraintTeacherMaxDaysPerWeek", PESO_OBBLIGATORIO,
+        [tag("Teacher_Name", d.nome), tag("Max_Days_Per_Week", imp.giorni.length - 1)]));
+    }
+  }
+  if (r.bucheDocenti.attiva) {
+    tempo.push(vincolo("ConstraintTeachersMaxGapsPerWeek", PESO_OBBLIGATORIO, [tag("Max_Gaps", r.bucheDocenti.max)]));
+  }
+  if (r.oreGiornoDocenti.attiva) {
+    tempo.push(vincolo("ConstraintTeachersMaxHoursDaily", PESO_OBBLIGATORIO, [tag("Maximum_Hours_Daily", r.oreGiornoDocenti.max)]));
+  }
+  if (r.giorniDiversi.attiva) {
+    for (const { ids } of gruppi) {
+      if (ids.length < 2) continue;
+      tempo.push(vincolo("ConstraintMinDaysBetweenActivities", peso(r.giorniDiversi.obbligatoria), [
+        tag("Consecutive_If_Same_Day", "true"), tag("Number_of_Activities", ids.length),
+        ...ids.map((x) => tag("Activity_Id", x)), tag("MinDays", 1),
+      ]));
+    }
+  }
+  parti.push(blocco("Time_Constraints_List", tempo), "");
+  parti.push(blocco("Space_Constraints_List", [vincolo("ConstraintBasicCompulsorySpace", 100, [])]), "");
+  parti.push("</fet>", "");
+  return parti.join("\n");
+}
+
+export function nomeFileFet(dati) {
+  const base = (dati.impostazioni.scuola || "orario").normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "orario";
+  return `${base}.fet`;
+}
+
+// Numeri per il riepilogo in alto.
+export function riepilogo(dati) {
+  const gruppi = attivita(dati);
+  return {
+    classi: dati.classi.length,
+    docenti: dati.docenti.length,
+    lezioni: dati.lezioni.length,
+    ore: dati.lezioni.reduce((s, l) => s + l.ore, 0),
+    attivita: gruppi.reduce((s, g) => s + g.ids.length, 0),
+  };
+}

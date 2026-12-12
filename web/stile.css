@@ -32,6 +32,7 @@ main { padding-top: 26px; }
 .app.giallo  { --colore: var(--giallo);  transform: rotate(-.8deg); }
 .app.verde   { --colore: var(--verde);   transform: rotate(.6deg); }
 .app.azzurro { --colore: var(--azzurro); transform: rotate(-.4deg); }
+.app.viola   { --colore: var(--viola);   transform: rotate(.5deg); }
 a.app:hover, a.app:focus-visible {
   transform: rotate(0) translate(-2px, -3px); box-shadow: 7px 7px 0 var(--inchiostro);
   outline: none;
@@ -45,6 +46,7 @@ a.app:focus-visible { box-shadow: 7px 7px 0 var(--accento); }
 .app.giallo .etichetta  { background: var(--giallo);  color: var(--giallo-testo); }
 .app.verde .etichetta   { background: var(--verde);   color: var(--verde-testo); }
 .app.azzurro .etichetta { background: var(--azzurro); color: var(--azzurro-testo); }
+.app.viola .etichetta   { background: var(--viola);   color: var(--viola-testo); }
 .app .vai {
   position: absolute; right: 16px; bottom: 14px;
   font-family: var(--f-titoli); font-weight: 800; color: var(--accento);

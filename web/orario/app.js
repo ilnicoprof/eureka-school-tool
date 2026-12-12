@@ -1,0 +1,611 @@
+// Interfaccia della pagina dell'orario. La logica sta in logica.js.
+// Tutti i dati restano nel browser (localStorage) e nel file di backup.
+
+import {
+  GIORNI, NOMI_GIORNI, MAX_ORE, MATERIE,
+  datiVuoti, datiEsempio, normalizzaDati, slot, slotDelGiorno, nomeOra, chiuseValide,
+  divisioneDi, formattaDivisione, oreDiClasse, oreDiDocente, postiClasse, postiDocente,
+  rinomina, elimina, aggiungiNomi, aggiungiCattedra, controlla, generaFet, nomeFileFet, riepilogo,
+} from "./logica.js?v=__VERSIONE__";
+
+const CHIAVE = "eureka-orario";
+
+let dati = carica();
+let schedaAttiva = "scuola";
+// Le griglie aperte (indisponibilità di un docente, ore di una classe), da
+// riaprire dopo ogni ridisegno.
+const aperte = new Set();
+// Il modulo della cattedra si ricorda le scelte tra un'aggiunta e l'altra.
+const modulo = { docente: "", materia: "", classi: [], ore: "", divisione: "", compresenza: "", insieme: false };
+
+// ---------------------------------------------------------------------------
+// Salvataggio
+
+function carica() {
+  try {
+    const testo = localStorage.getItem(CHIAVE);
+    if (testo) return normalizzaDati(JSON.parse(testo));
+  } catch (e) {
+    console.error(e);
+    alert("Non sono riuscito a leggere i dati salvati. Se hai un backup, importalo.");
+  }
+  return datiVuoti();
+}
+
+function salva() {
+  try {
+    localStorage.setItem(CHIAVE, JSON.stringify(dati));
+  } catch (e) {
+    console.error(e);
+    alert("Non riesco a salvare nel browser: esporta subito un backup.");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Utilità
+
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[c]);
+
+const $ = (sel) => document.querySelector(sel);
+const imp = () => dati.impostazioni;
+const oggi = () => new Date().toISOString().slice(0, 10);
+const vuoto = () => !dati.classi.length && !dati.docenti.length && !dati.lezioni.length;
+const ore = (n) => `${n} ${n === 1 ? "ora" : "ore"}`;
+
+function dataBreve(data) {
+  const [a, m, g] = data.split("-");
+  return `${g}/${m}/${a}`;
+}
+
+function scarica(nome, contenuto, tipo) {
+  const url = URL.createObjectURL(new Blob([contenuto], { type: tipo }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nome;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// La griglia della settimana: una casella per ora, premuta = chiusa.
+// tipo: "classi" o "docenti"; i: posizione nell'elenco.
+function griglia(tipo, i, chiuse, { libero = "" } = {}) {
+  const chiuso = new Set(chiuse);
+  const giorni = imp().giorni;
+  const testa = giorni.map((g) => `<th scope="col">
+      <button type="button" class="link" data-azione="giorno-intero" data-tipo="${tipo}" data-i="${i}" data-giorno="${g}"
+        title="Chiudi o riapri tutto il giorno">${NOMI_GIORNI[g].slice(0, 3)}</button></th>`).join("");
+  const righe = Array.from({ length: imp().ore }, (_, k) => {
+    const celle = giorni.map((g) => {
+      const s = slot(g, k + 1);
+      if (g === libero) return `<td><span class="casella libera" title="Giorno libero">libero</span></td>`;
+      const premuto = chiuso.has(s);
+      return `<td><button type="button" class="casella" data-azione="casella" data-tipo="${tipo}" data-i="${i}" data-slot="${s}"
+        aria-pressed="${premuto}" aria-label="${NOMI_GIORNI[g]} ${nomeOra(k + 1)}: ${premuto ? "chiusa" : "aperta"}">${premuto ? "✕" : ""}</button></td>`;
+    }).join("");
+    return `<tr><th scope="row">${nomeOra(k + 1)}</th>${celle}</tr>`;
+  }).join("");
+  return `<table class="griglia"><thead><tr><th></th>${testa}</tr></thead><tbody>${righe}</tbody></table>`;
+}
+
+function contoOre(fatte, posti) {
+  const classe = fatte > posti ? "troppe" : fatte === posti ? "giuste" : "poche";
+  return `<span class="conto ${classe}">${fatte} / ${posti}</span>`;
+}
+
+// ---------------------------------------------------------------------------
+// Testata e riepilogo
+
+function aggiornaStatoBackup() {
+  const el = $("#stato-backup");
+  el.textContent = !vuoto() && dati.ultimoBackup ? `Ultimo backup: ${dataBreve(dati.ultimoBackup)}` : "";
+}
+
+function disegnaRiepilogo() {
+  const el = $("#riepilogo");
+  if (vuoto()) {
+    el.innerHTML = `
+      <div class="benvenuto">
+        <h2>Per iniziare</h2>
+        <p class="nota-mano">Sei passi, nell'ordine delle schede qui sopra.</p>
+        <p>Imposta giorni e ore della <b>scuola</b>, scrivi le <b>classi</b> e i <b>docenti</b>,
+          poi le <b>cattedre</b>: chi insegna cosa, in quali classi, per quante ore. Scegli le
+          <b>regole</b> e scarica il file: lo apri con FET, che calcola l'orario.</p>
+        <div class="azioni">
+          <button type="button" data-azione="esempio">Prova con una scuola di esempio</button>
+          <button type="button" class="secondario" data-azione="scheda" data-scheda="scuola">Riprendi un backup</button>
+        </div>
+      </div>`;
+    return;
+  }
+  const r = riepilogo(dati);
+  const { errori, avvisi } = controlla(dati);
+  el.innerHTML = `
+    <div class="numeri">
+      <div>Classi<span>${r.classi}</span>${ore(dati.classi.reduce((s, c) => s + oreDiClasse(dati, c.nome), 0))} di lezione</div>
+      <div>Docenti<span>${r.docenti}</span>${dati.docenti.filter((d) => d.giornoLibero).length} con giorno libero</div>
+      <div>Lezioni<span>${r.lezioni}</span>${r.attivita} da collocare</div>
+      <div>${errori.length ? "Da sistemare" : "Pronto per FET"}<span>${errori.length ? errori.length : "✓"}</span>
+        ${errori.length ? `<button type="button" class="link" data-azione="scheda" data-scheda="esporta">vedi i problemi</button>`
+          : `${avvisi.length} ${avvisi.length === 1 ? "avviso" : "avvisi"}`}</div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// 1 · Scuola
+
+function disegnaScuola() {
+  const i = imp();
+  $("#scuola").innerHTML = `
+    <div class="due-colonne">
+      <div class="pannello">
+        <h2>La settimana</h2>
+        <label class="campo">Nome della scuola (facoltativo, compare nell'orario stampato da FET)
+          <input type="text" data-cambia="scuola" value="${esc(i.scuola)}" maxlength="80" placeholder="Scuola secondaria di primo grado">
+        </label>
+        <fieldset class="campo">
+          <legend>Giorni di lezione</legend>
+          ${GIORNI.map((g) => `<label class="spunta in-riga"><input type="checkbox" data-cambia="giorno" data-giorno="${g}"
+            ${i.giorni.includes(g) ? "checked" : ""}> ${NOMI_GIORNI[g]}</label>`).join("")}
+        </fieldset>
+        <label class="campo">Ore al giorno (le più lunghe: per il tempo prolungato conta anche il pomeriggio)
+          <input type="number" min="1" max="${MAX_ORE}" data-cambia="ore" value="${i.ore}">
+        </label>
+        <p class="nota">Se una classe ha meno ore in certi giorni (per esempio esce alla 5ª il venerdì,
+          o non ha il pomeriggio), lo indichi nella scheda <b>Classi</b>.</p>
+      </div>
+      <div class="pannello">
+        <h2>Backup</h2>
+        <p>I dati stanno solo in questo browser. Salva un backup ogni tanto e tienilo al sicuro:
+          serve anche per passare il lavoro a un collega o su un altro computer.</p>
+        <div class="azioni">
+          <button type="button" data-azione="esporta-backup">Scarica il backup</button>
+          <label class="bottone secondario">Riprendi un backup
+            <input type="file" accept=".json,application/json" data-cambia="importa" class="nascosto"></label>
+        </div>
+        <h3>Ricominciare</h3>
+        <div class="azioni">
+          <button type="button" class="secondario" data-azione="esempio">Carica la scuola di esempio</button>
+          <button type="button" class="pericolo" data-azione="svuota">Cancella tutto</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// 2 · Classi
+
+function disegnaClassi() {
+  const righe = dati.classi.map((c, i) => {
+    const chiave = `classi-${i}`;
+    const chiuse = chiuseValide(imp(), c.chiuse).length;
+    return `<tr>
+      <td><input type="text" class="nome" data-cambia="nome" data-tipo="classi" data-i="${i}" value="${esc(c.nome)}" maxlength="20" aria-label="Nome della classe"></td>
+      <td>${contoOre(oreDiClasse(dati, c.nome), postiClasse(dati, c))}</td>
+      <td><details data-chiave="${chiave}" ${aperte.has(chiave) ? "open" : ""}>
+        <summary>${chiuse ? `${ore(chiuse)} senza lezione` : "tutte le ore"}</summary>
+        <p class="nota">Premi le ore in cui la classe <b>non</b> ha lezione (✕): uscite anticipate,
+          pomeriggi del tempo normale.</p>
+        ${griglia("classi", i, c.chiuse)}
+      </details></td>
+      <td><button type="button" class="icona" data-azione="elimina" data-tipo="classi" data-i="${i}" aria-label="Elimina ${esc(c.nome)}">✕</button></td>
+    </tr>`;
+  }).join("");
+  $("#classi").innerHTML = `
+    <div class="pannello">
+      <h2>Classi</h2>
+      ${aggiungiNomiHtml("classi", "1A\n1B\n2A", "Una classe per riga, oppure separate da virgole. Puoi incollarle da un foglio di calcolo.")}
+      ${dati.classi.length ? `
+        <div class="tabella-scorre"><table class="elenco">
+          <thead><tr><th>Classe</th><th title="Ore di lezione assegnate / ore di scuola nella settimana">Ore</th><th>Ore di scuola</th><th></th></tr></thead>
+          <tbody>${righe}</tbody>
+        </table></div>
+        <p class="nota"><span class="conto giuste">30 / 30</span> ore assegnate pari alle ore di scuola,
+          <span class="conto poche">28 / 30</span> ne mancano, <span class="conto troppe">32 / 30</span> sono troppe.</p>` : ""}
+    </div>`;
+}
+
+function aggiungiNomiHtml(tipo, esempio, spiegazione) {
+  return `<form class="aggiungi-nomi" data-form="nomi" data-tipo="${tipo}">
+    <label class="campo">${spiegazione}
+      <textarea name="nomi" rows="3" placeholder="${esc(esempio)}"></textarea></label>
+    <button type="submit">Aggiungi</button>
+  </form>`;
+}
+
+// ---------------------------------------------------------------------------
+// 3 · Docenti
+
+function disegnaDocenti() {
+  const giorni = imp().giorni;
+  const righe = dati.docenti.map((d, i) => {
+    const chiave = `docenti-${i}`;
+    const chiuse = chiuseValide(imp(), d.chiuse).length;
+    const posti = postiDocente(dati, d);
+    const scelte = [["", "nessuno"], ["uno", "uno qualsiasi"], ...giorni.map((g) => [g, NOMI_GIORNI[g].toLowerCase()])];
+    return `<tr>
+      <td><input type="text" class="nome" data-cambia="nome" data-tipo="docenti" data-i="${i}" value="${esc(d.nome)}" maxlength="40" aria-label="Nome del docente"></td>
+      <td>${contoOre(oreDiDocente(dati, d.nome), posti.ore)}</td>
+      <td><select data-cambia="giorno-libero" data-i="${i}" aria-label="Giorno libero di ${esc(d.nome)}">
+        ${scelte.map(([v, t]) => `<option value="${v}" ${d.giornoLibero === v ? "selected" : ""}>${t}</option>`).join("")}
+      </select></td>
+      <td><details data-chiave="${chiave}" ${aperte.has(chiave) ? "open" : ""}>
+        <summary>${chiuse ? `${ore(chiuse)} non disponibile` : "sempre disponibile"}</summary>
+        <p class="nota">Premi le ore in cui il docente <b>non può</b> fare lezione (✕): altra scuola,
+          spezzone, permessi per allattamento o studio.</p>
+        ${griglia("docenti", i, d.chiuse, { libero: GIORNI.includes(d.giornoLibero) ? d.giornoLibero : "" })}
+      </details></td>
+      <td><button type="button" class="icona" data-azione="elimina" data-tipo="docenti" data-i="${i}" aria-label="Elimina ${esc(d.nome)}">✕</button></td>
+    </tr>`;
+  }).join("");
+  $("#docenti").innerHTML = `
+    <div class="pannello">
+      <h2>Docenti</h2>
+      ${aggiungiNomiHtml("docenti", "M. Rossi\nL. Bianchi", "Un docente per riga, oppure separati da virgole. Il nome compare così nell'orario.")}
+      ${dati.docenti.length ? `
+        <div class="tabella-scorre"><table class="elenco">
+          <thead><tr><th>Docente</th><th title="Ore di lezione assegnate / ore in cui può insegnare">Ore</th>
+            <th>Giorno libero</th><th>Disponibilità</th><th></th></tr></thead>
+          <tbody>${righe}</tbody>
+        </table></div>
+        <p class="nota"><b>Giorno libero «uno qualsiasi»</b>: lo sceglie FET, quello che rende l'orario
+          migliore. <b>Un giorno preciso</b>: quel giorno il docente non c'è, senza eccezioni.</p>` : ""}
+    </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// 4 · Cattedre
+
+function disegnaCattedre() {
+  const el = $("#cattedre");
+  if (!dati.classi.length || !dati.docenti.length) {
+    el.innerHTML = `<div class="pannello"><h2>Cattedre</h2>
+      <p>Prima scrivi le <button type="button" class="link" data-azione="scheda" data-scheda="classi">classi</button>
+      e i <button type="button" class="link" data-azione="scheda" data-scheda="docenti">docenti</button>.</p></div>`;
+    return;
+  }
+  const opzioniDocenti = (scelto, vuota) => `<option value="">${vuota}</option>`
+    + dati.docenti.map((d) => `<option ${d.nome === scelto ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
+  const docentiOrdinati = [...dati.docenti].sort((a, b) => a.nome.localeCompare(b.nome, "it"));
+  const ordine = new Map(docentiOrdinati.map((d, k) => [d.nome, k]));
+  const lezioni = dati.lezioni.map((l, i) => ({ l, i })).sort((a, b) =>
+    (ordine.get(a.l.docenti[0]) ?? 1e9) - (ordine.get(b.l.docenti[0]) ?? 1e9)
+    || a.l.materia.localeCompare(b.l.materia, "it") || a.l.classi[0].localeCompare(b.l.classi[0], "it"));
+  const righe = lezioni.map(({ l, i }) => {
+    const parti = divisioneDi(l, dati);
+    return `<tr>
+      <td>${l.docenti.length ? l.docenti.map(esc).join(" <span class='piu'>+</span> ") : "<span class='mancante'>nessun docente</span>"}</td>
+      <td>${esc(l.materia)}</td>
+      <td>${l.classi.map(esc).join(" + ")}${l.classi.length > 1 ? " <span class='etichetta'>insieme</span>" : ""}</td>
+      <td><input type="number" class="numero" min="1" max="40" data-cambia="ore-lezione" data-i="${i}" value="${l.ore}" aria-label="Ore a settimana"></td>
+      <td><input type="text" class="divisione" data-cambia="divisione" data-i="${i}" value="${esc(l.divisione)}"
+        placeholder="${parti ? formattaDivisione(parti) : ""}" aria-label="Divisione in lezioni"></td>
+      <td><button type="button" class="icona" data-azione="elimina-lezione" data-i="${i}" aria-label="Elimina la lezione">✕</button></td>
+    </tr>`;
+  }).join("");
+
+  el.innerHTML = `
+    <div class="pannello">
+      <h2>Aggiungi una cattedra</h2>
+      <form data-form="cattedra" class="cattedra">
+        <div class="campi">
+          <label class="campo">Docente
+            <select name="docente" required>${opzioniDocenti(modulo.docente, "scegli…")}</select></label>
+          <label class="campo">Materia
+            <input type="text" name="materia" list="materie" value="${esc(modulo.materia)}" maxlength="40" required></label>
+          <label class="campo stretto">Ore a settimana
+            <input type="number" name="ore" min="1" max="40" value="${esc(modulo.ore)}" required></label>
+          <label class="campo stretto">Divisione (facoltativa)
+            <input type="text" name="divisione" value="${esc(modulo.divisione)}" placeholder="es. 2+2+1+1"></label>
+        </div>
+        <fieldset class="campo">
+          <legend>In quali classi</legend>
+          <div class="scelte-classi">
+            ${dati.classi.map((c) => `<label class="chip-classe"><input type="checkbox" name="classi" value="${esc(c.nome)}"
+              ${modulo.classi.includes(c.nome) ? "checked" : ""}><span>${esc(c.nome)}</span></label>`).join("")}
+          </div>
+        </fieldset>
+        <details ${modulo.compresenza || modulo.insieme ? "open" : ""}>
+          <summary>Compresenza o classi insieme</summary>
+          <div class="campi">
+            <label class="campo">Insieme a un altro docente (sostegno, compresenza, Religione con Alternativa)
+              <select name="compresenza">${opzioniDocenti(modulo.compresenza, "nessuno")}</select></label>
+          </div>
+          <label class="spunta"><input type="checkbox" name="insieme" ${modulo.insieme ? "checked" : ""}>
+            Le classi scelte fanno lezione <b>insieme</b>, nella stessa ora (classi aperte, laboratori, gruppi)</label>
+        </details>
+        <datalist id="materie">${MATERIE.map((m) => `<option value="${esc(m)}">`).join("")}</datalist>
+        <div class="azioni"><button type="submit">Aggiungi</button>
+          <span class="nota">Una riga per classe: «Matematica, 6 ore, 1A 2A 3A» sono tre lezioni da 6 ore.</span></div>
+      </form>
+    </div>
+    ${dati.lezioni.length ? `
+    <div class="pannello">
+      <h2>Le lezioni</h2>
+      <p class="nota">La <b>divisione</b> dice come spezzare le ore nella settimana: «2+2+1+1» sono due
+        lezioni da due ore e due da un'ora. Se la lasci vuota la pagina propone quella in grigio, tenendo
+        conto dei giorni in cui il docente c'è.</p>
+      <div class="tabella-scorre"><table class="elenco lezioni">
+        <thead><tr><th>Docenti</th><th>Materia</th><th>Classi</th><th>Ore</th><th>Divisione</th><th></th></tr></thead>
+        <tbody>${righe}</tbody>
+      </table></div>
+    </div>` : ""}`;
+}
+
+// ---------------------------------------------------------------------------
+// 5 · Regole
+
+function disegnaRegole() {
+  const r = dati.regole;
+  $("#regole").innerHTML = `
+    <div class="pannello regole">
+      <h2>Regole per tutto l'orario</h2>
+      <div class="regola fissa">
+        <p class="titolo-regola">✓ Le classi non hanno ore buche ed entrano alla prima ora</p>
+        <p class="nota">Sempre attiva: a scuola una classe non resta mai senza docente.</p>
+      </div>
+      <div class="regola">
+        <label class="spunta"><input type="checkbox" data-cambia="regola-attiva" data-regola="bucheDocenti" ${r.bucheDocenti.attiva ? "checked" : ""}>
+          <span class="titolo-regola">Ogni docente ha al massimo
+          <input type="number" class="numero" min="0" max="20" data-cambia="regola-max" data-regola="bucheDocenti" value="${r.bucheDocenti.max}" aria-label="Ore buche a settimana">
+          ore buche a settimana</span></label>
+        <p class="nota">Più il numero è basso, più l'orario è comodo per i docenti ma difficile da trovare.</p>
+      </div>
+      <div class="regola">
+        <label class="spunta"><input type="checkbox" data-cambia="regola-attiva" data-regola="oreGiornoDocenti" ${r.oreGiornoDocenti.attiva ? "checked" : ""}>
+          <span class="titolo-regola">Ogni docente fa al massimo
+          <input type="number" class="numero" min="1" max="${MAX_ORE}" data-cambia="regola-max" data-regola="oreGiornoDocenti" value="${r.oreGiornoDocenti.max}" aria-label="Ore al giorno">
+          ore di lezione al giorno</span></label>
+      </div>
+      <div class="regola">
+        <label class="spunta"><input type="checkbox" data-cambia="regola-attiva" data-regola="giorniDiversi" ${r.giorniDiversi.attiva ? "checked" : ""}>
+          <span class="titolo-regola">Le lezioni della stessa materia nella stessa classe cadono in giorni diversi</span></label>
+        <p class="nota">Se due finiscono nello stesso giorno, sono attaccate.</p>
+        <fieldset class="peso" ${r.giorniDiversi.attiva ? "" : "disabled"}>
+          <label class="spunta in-riga"><input type="radio" name="giorni-diversi" data-cambia="giorni-diversi" value="no" ${r.giorniDiversi.obbligatoria ? "" : "checked"}> se possibile</label>
+          <label class="spunta in-riga"><input type="radio" name="giorni-diversi" data-cambia="giorni-diversi" value="si" ${r.giorniDiversi.obbligatoria ? "checked" : ""}> sempre</label>
+        </fieldset>
+      </div>
+      <details class="perche">
+        <summary>Perché solo l'ultima regola può essere «se possibile»?</summary>
+        <p>FET accetta le ore buche dei docenti, il giorno libero e le indisponibilità solo come regole
+          da rispettare sempre, e sconsiglia di rendere morbido il massimo di ore al giorno. La pagina
+          non offre scelte che FET poi rifiuterebbe.</p>
+      </details>
+    </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// 6 · Esporta
+
+function disegnaEsporta() {
+  const { errori, avvisi } = controlla(dati);
+  const lista = (voci, classe) => `<ul class="controlli ${classe}">${voci.map((v) => `<li>${esc(v)}</li>`).join("")}</ul>`;
+  $("#esporta").innerHTML = `
+    <div class="due-colonne larghe">
+      <div class="pannello">
+        <h2>Controlli</h2>
+        ${!errori.length && !avvisi.length ? `<p class="successo">Tutto a posto: nessun problema evidente.</p>` : ""}
+        ${errori.length ? `<h3>Da sistemare prima di andare avanti</h3>
+          <p class="nota">FET non potrebbe mai trovare un orario così.</p>${lista(errori, "errori")}` : ""}
+        ${avvisi.length ? `<h3>Da guardare</h3>${lista(avvisi, "avvisi")}` : ""}
+        <p class="nota">I controlli trovano i conti che non tornano. Non garantiscono che l'orario esista:
+          quello lo scopre FET, e se non ci riesce dice quale regola non riesce a rispettare.</p>
+      </div>
+      <div class="pannello">
+        <h2>Il file per FET</h2>
+        <div class="azioni">
+          <button type="button" data-azione="scarica-fet" ${errori.length ? "disabled" : ""}>Scarica ${esc(nomeFileFet(dati))}</button>
+        </div>
+        ${errori.length ? `<p class="avviso">Sistema prima i problemi segnalati.</p>` : ""}
+        <h3>E poi?</h3>
+        <ol class="passi">
+          <li>Scarica FET, gratuito, dal sito ufficiale (cerca «FET timetabling»). Non serve installarlo.</li>
+          <li>In FET: <b>File → Apri</b> e scegli il file scaricato.</li>
+          <li><b>Orari → Genera</b>, poi <b>Avvia</b>. Per una scuola media di solito bastano pochi minuti.</li>
+          <li>Gli orari per classe e per docente sono pagine HTML nella cartella dei risultati di FET
+            (in <i>Documenti/fet-results</i>), pronte da stampare.</li>
+        </ol>
+        <p class="nota">Se modifichi qualcosa qui, scarica di nuovo il file: FET non vede le modifiche da solo.</p>
+      </div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Schede
+
+function mostraScheda(nome) {
+  schedaAttiva = nome;
+  for (const s of document.querySelectorAll(".scheda")) s.hidden = s.id !== nome;
+  for (const b of document.querySelectorAll(".schede button")) {
+    b.setAttribute("aria-current", b.dataset.scheda === nome ? "page" : "false");
+  }
+  disegna();
+}
+
+const DISEGNA = {
+  scuola: disegnaScuola, classi: disegnaClassi, docenti: disegnaDocenti,
+  cattedre: disegnaCattedre, regole: disegnaRegole, esporta: disegnaEsporta,
+};
+
+function disegna() {
+  aggiornaStatoBackup();
+  disegnaRiepilogo();
+  DISEGNA[schedaAttiva]();
+}
+
+// ---------------------------------------------------------------------------
+// Azioni
+
+function esportaBackup() {
+  dati.ultimoBackup = oggi();
+  salva();
+  scarica(`orario-backup-${oggi()}.json`, JSON.stringify(dati, null, 2), "application/json");
+  disegna();
+}
+
+function importaBackup(file) {
+  const lettore = new FileReader();
+  lettore.onload = () => {
+    try {
+      const nuovi = normalizzaDati(JSON.parse(lettore.result));
+      if (!vuoto() && !confirm("Il backup sostituirà i dati attuali. Procedo?")) return;
+      dati = nuovi;
+      aperte.clear();
+      salva();
+      mostraScheda("classi");
+    } catch (e) {
+      alert("Il file non è un backup valido di Eureka! Orario.");
+    }
+  };
+  lettore.readAsText(file);
+}
+
+const elencoDi = (b) => dati[b.dataset.tipo][Number(b.dataset.i)];
+
+const azioni = {
+  scheda(b) { mostraScheda(b.dataset.scheda); },
+  esempio() {
+    if (!vuoto() && !confirm("La scuola di esempio sostituisce i dati attuali. Procedo?")) return;
+    dati = datiEsempio();
+    aperte.clear();
+    salva();
+    mostraScheda("cattedre");
+  },
+  svuota() {
+    if (!confirm("Cancello classi, docenti, cattedre e regole? Se vuoi conservarli, annulla e scarica prima un backup.")) return;
+    dati = datiVuoti();
+    aperte.clear();
+    salva();
+    mostraScheda("scuola");
+  },
+  "esporta-backup"() { esportaBackup(); },
+  casella(b) {
+    const x = elencoDi(b);
+    const s = b.dataset.slot;
+    x.chiuse = x.chiuse.includes(s) ? x.chiuse.filter((c) => c !== s) : [...x.chiuse, s];
+    salva(); disegna();
+  },
+  "giorno-intero"(b) {
+    const x = elencoDi(b);
+    const caselle = slotDelGiorno(b.dataset.giorno, imp().ore);
+    const tutte = caselle.every((s) => x.chiuse.includes(s));
+    x.chiuse = tutte ? x.chiuse.filter((s) => !caselle.includes(s)) : [...new Set([...x.chiuse, ...caselle])];
+    salva(); disegna();
+  },
+  elimina(b) {
+    const x = elencoDi(b);
+    const lezioni = dati.lezioni.filter((l) => l[b.dataset.tipo].includes(x.nome)).length;
+    const cosa = b.dataset.tipo === "classi"
+      ? `Elimino la classe ${x.nome}${lezioni ? ` e le sue ${lezioni} lezioni` : ""}?`
+      : `Elimino ${x.nome}?${lezioni ? ` Le sue ${lezioni} lezioni restano, senza docente.` : ""}`;
+    if (!confirm(cosa)) return;
+    elimina(dati, b.dataset.tipo, x.nome);
+    aperte.clear();
+    salva(); disegna();
+  },
+  "elimina-lezione"(b) {
+    dati.lezioni.splice(Number(b.dataset.i), 1);
+    salva(); disegna();
+  },
+  "scarica-fet"() {
+    scarica(nomeFileFet(dati), generaFet(dati), "application/xml");
+  },
+};
+
+const modifiche = {
+  scuola(el) { imp().scuola = el.value.replace(/\s+/g, " ").trim().slice(0, 80); },
+  giorno(el) {
+    const scelti = new Set(imp().giorni);
+    if (el.checked) scelti.add(el.dataset.giorno); else scelti.delete(el.dataset.giorno);
+    if (!scelti.size) { el.checked = true; return false; }
+    imp().giorni = GIORNI.filter((g) => scelti.has(g));
+  },
+  ore(el) {
+    const n = Math.trunc(Number(el.value));
+    if (n >= 1 && n <= MAX_ORE) imp().ore = n;
+  },
+  importa(el) { if (el.files[0]) importaBackup(el.files[0]); el.value = ""; return false; },
+  nome(el) {
+    const x = elencoDi(el);
+    try {
+      rinomina(dati, el.dataset.tipo, x.nome, el.value);
+    } catch (e) {
+      alert(e.message);
+    }
+  },
+  "giorno-libero"(el) { dati.docenti[Number(el.dataset.i)].giornoLibero = el.value; },
+  "ore-lezione"(el) {
+    const l = dati.lezioni[Number(el.dataset.i)];
+    const n = Math.trunc(Number(el.value));
+    if (n >= 1 && n <= 40) {
+      l.ore = n;
+      // Una divisione scritta a mano che non torna più si toglie: vale quella automatica.
+      if (l.divisione && divisioneDi(l, dati)?.reduce((a, b) => a + b, 0) !== n) l.divisione = "";
+    }
+  },
+  divisione(el) {
+    const l = dati.lezioni[Number(el.dataset.i)];
+    l.divisione = el.value.trim();
+    const parti = divisioneDi(l, dati);
+    if (l.divisione && parti) l.divisione = formattaDivisione(parti);
+  },
+  "regola-attiva"(el) { dati.regole[el.dataset.regola].attiva = el.checked; },
+  "regola-max"(el) {
+    const n = Math.trunc(Number(el.value));
+    if (n >= 0 && n <= 40) dati.regole[el.dataset.regola].max = n;
+  },
+  "giorni-diversi"(el) { dati.regole.giorniDiversi.obbligatoria = el.value === "si"; },
+};
+
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-azione]");
+  if (!b || !azioni[b.dataset.azione]) return;
+  azioni[b.dataset.azione](b);
+});
+
+document.addEventListener("change", (ev) => {
+  const el = ev.target.closest("[data-cambia]");
+  if (!el || !modifiche[el.dataset.cambia]) return;
+  if (modifiche[el.dataset.cambia](el) === false) return;
+  salva();
+  disegna();
+});
+
+// Le griglie aperte restano aperte quando la pagina si ridisegna.
+document.addEventListener("toggle", (ev) => {
+  const chiave = ev.target.dataset?.chiave;
+  if (!chiave) return;
+  if (ev.target.open) aperte.add(chiave); else aperte.delete(chiave);
+}, true);
+
+document.addEventListener("submit", (ev) => {
+  const form = ev.target.closest("[data-form]");
+  if (!form) return;
+  ev.preventDefault();
+  const f = new FormData(form);
+  if (form.dataset.form === "nomi") {
+    const n = aggiungiNomi(dati, form.dataset.tipo, f.get("nomi"));
+    if (!n) { alert("Nessun nome nuovo da aggiungere."); return; }
+  } else if (form.dataset.form === "cattedra") {
+    Object.assign(modulo, {
+      docente: f.get("docente"), materia: f.get("materia"), classi: f.getAll("classi"), ore: f.get("ore"),
+      divisione: f.get("divisione"), compresenza: f.get("compresenza"), insieme: f.get("insieme") === "on",
+    });
+    const docenti = [modulo.docente, modulo.compresenza].filter(Boolean);
+    try {
+      aggiungiCattedra(dati, { ...modulo, docenti });
+    } catch (e) {
+      alert(e.message);
+      return;
+    }
+    // Restano docente e ore, pronti per la cattedra successiva dello stesso docente.
+    Object.assign(modulo, { materia: "", classi: [], divisione: "", compresenza: "", insieme: false });
+  }
+  salva();
+  disegna();
+});
+
+// Al primo avvio si parte dalla scuola; poi dalle cattedre, il lavoro più lungo.
+mostraScheda(vuoto() ? "scuola" : "cattedre");

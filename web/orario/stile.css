@@ -1,0 +1,108 @@
+/* Stile della pagina dell'orario. La base comune (colori, caratteri, bottoni,
+   bigliettini) è in web/comune/eureka.css. */
+
+#riepilogo { margin-bottom: 18px; }
+#riepilogo .numeri { margin-top: 0; }
+#riepilogo .numeri div { font-weight: 700; }
+#riepilogo .numeri span { margin: .1rem 0 .15rem; }
+#riepilogo .numeri button.link { color: inherit; }
+
+/* Elenchi di classi, docenti e lezioni */
+table.elenco td { padding: .35rem .45rem; vertical-align: top; }
+table.elenco td:first-child { min-width: 9rem; }
+input.nome { font-family: var(--f-titoli); font-weight: 800; width: 100%; min-width: 7rem; max-width: 14rem; }
+input.numero { width: 4.2rem; text-align: center; font-weight: 700; padding: 5px 4px; }
+input.divisione { width: 8rem; font-weight: 700; padding: 5px 8px; }
+input.divisione::placeholder { color: var(--tenue); font-weight: 400; opacity: .8; }
+table.elenco select { padding: 5px 8px; }
+.elenco details > summary { font-weight: 700; white-space: nowrap; padding-top: .35rem; }
+.elenco details[open] { padding-bottom: .4rem; }
+.elenco details .nota { margin: .4rem 0; max-width: 46ch; }
+.lezioni td { vertical-align: middle; }
+.piu { color: var(--tenue); font-weight: 800; }
+.mancante { color: var(--errore); font-weight: 800; }
+
+.conto {
+  display: inline-block; font-weight: 800; font-size: .9rem; white-space: nowrap;
+  padding: 2px 10px; border-radius: 999px; border: 1.5px solid var(--inchiostro); margin-top: .3rem;
+}
+.conto.giuste { background: var(--verde); color: var(--verde-testo); }
+.conto.poche { background: var(--giallo); color: var(--giallo-testo); }
+.conto.troppe { background: var(--rosso); color: var(--rosso-testo); }
+
+/* Aggiunta di nomi incollati */
+.aggiungi-nomi { display: flex; flex-wrap: wrap; align-items: end; gap: 0 12px; margin-bottom: .8rem; }
+.aggiungi-nomi .campo { flex: 1 1 22rem; margin-bottom: 0; }
+.aggiungi-nomi textarea { margin-top: .25rem; font-weight: 400; }
+
+/* La griglia della settimana: una casella per ora */
+table.griglia { width: auto; margin: .2rem 0; }
+.griglia th, .griglia td { padding: 2px; border: 0; text-align: center; }
+.griglia thead th { font-size: 1rem; }
+.griglia tbody th { font-family: var(--f-titoli); font-weight: 800; color: var(--inchiostro); font-size: .95rem; padding-right: .4rem; }
+button.casella {
+  width: 2.6rem; height: 1.9rem; padding: 0; justify-content: center; border-radius: 6px;
+  background: color-mix(in srgb, var(--verde) 40%, var(--biglietto)); color: var(--rosso-testo);
+  box-shadow: none; border-width: 1.5px; font-size: 1rem;
+}
+button.casella:hover { transform: none; box-shadow: 0 0 0 2px var(--accento); }
+button.casella[aria-pressed="true"] { background: var(--rosso); }
+span.casella.libera {
+  display: inline-flex; align-items: center; justify-content: center; width: 2.6rem; height: 1.9rem;
+  border: 1.5px dashed var(--inchiostro); border-radius: 6px; font-size: .7rem; font-weight: 800;
+  color: var(--viola-testo); background: color-mix(in srgb, var(--viola) 45%, var(--biglietto));
+}
+
+/* Modulo della cattedra */
+.cattedra .campo select, .cattedra .campo input[type="text"], .cattedra .campo input[type="number"] {
+  display: block; margin-top: .25rem; width: 100%; max-width: 22rem; font-weight: 400;
+}
+.cattedra .campo.stretto { flex: 0 1 11rem; }
+.scelte-classi { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-classe { position: relative; cursor: pointer; }
+.chip-classe input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.chip-classe span {
+  display: inline-block; min-width: 3.2rem; text-align: center; font-family: var(--f-titoli); font-weight: 800;
+  padding: 4px 12px; border: 2px solid var(--inchiostro); border-radius: 999px; background: var(--biglietto);
+}
+.chip-classe input:checked + span { background: var(--inchiostro); color: var(--carta); box-shadow: 2px 2px 0 var(--accento); }
+.chip-classe input:focus-visible + span { outline: 3px solid var(--accento); outline-offset: 2px; }
+.cattedra details { margin: .4rem 0; }
+.cattedra details[open] { border-left: 3px solid var(--riga); padding-left: .8rem; }
+
+/* Regole */
+.regola { border-bottom: 2px dashed var(--riga); padding: .5rem 0 .7rem; }
+.regola .spunta { align-items: center; }
+.titolo-regola { font-family: var(--f-titoli); font-size: 1.1rem; font-weight: 700; margin: 0; }
+.regola .titolo-regola input.numero { font-family: var(--f-testo); margin: 0 .2rem; }
+.regola .nota { margin: .1rem 0 .2rem 1.6rem; }
+.regola.fissa .nota { margin-left: 0; }
+.regola fieldset.peso { border: 0; padding: 0; margin: .2rem 0 0 1.6rem; }
+.regola fieldset.peso:disabled { opacity: .45; }
+.perche { margin-top: 1rem; }
+.perche p { max-width: 70ch; }
+
+/* Controlli ed esportazione */
+ul.controlli { padding-left: 1.2rem; margin: .4rem 0 1rem; }
+ul.controlli li { margin: .35rem 0; }
+ul.controlli.errori li::marker { color: var(--errore); }
+ul.controlli.errori li { font-weight: 700; }
+.passi { padding-left: 1.4rem; margin: .2rem 0 1rem; }
+.passi li { margin: .35rem 0; }
+.passi li::marker { font-family: var(--f-titoli); font-weight: 800; }
+
+@media (max-width: 560px) {
+  #riepilogo .numeri { grid-template-columns: 1fr 1fr; gap: 10px; }
+  #riepilogo .numeri span { font-size: 1.45rem; }
+  button.casella, span.casella.libera { width: 2.1rem; }
+}
+
+/* Schermi stretti: ogni riga degli elenchi diventa un bigliettino, i campi uno sotto l'altro */
+@media (max-width: 700px) {
+  table.elenco > thead { display: none; }
+  table.elenco, table.elenco > tbody, table.elenco > tbody > tr, table.elenco > tbody > tr > td { display: block; }
+  table.elenco > tbody > tr { position: relative; border-bottom: 2px dashed var(--riga); padding: .4rem 0 .6rem; }
+  table.elenco > tbody > tr > td { border: 0; padding: .2rem 0; }
+  table.elenco > tbody > tr > td:last-child { position: absolute; top: .5rem; right: 0; }
+  table.elenco input.nome { max-width: calc(100% - 3rem); }
+}

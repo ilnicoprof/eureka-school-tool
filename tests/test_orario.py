@@ -1,0 +1,198 @@
+"""Test della pagina dell'orario.
+
+1. La logica (web/orario/logica.js) si prova con il test runner di Node, come
+   per le altre pagine. Senza Node il test viene saltato.
+2. La prova con FET: si genera il file .fet della scuola d'esempio, lo si fa
+   calcolare a fet-cl (la versione di FET da riga di comando) e si controlla,
+   vincolo per vincolo, che l'orario prodotto rispetti ciò che il file chiede.
+   Così si verifica che FET interpreti il file come intendiamo noi.
+   Senza fet-cl (su Ubuntu: `apt install fet`) il test viene saltato.
+"""
+
+import shutil
+import subprocess
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from collections import defaultdict
+from pathlib import Path
+
+RADICE = Path(__file__).parent.parent
+CARTELLA = Path(__file__).parent / "orario"
+
+GENERA = """
+import { datiEsempio, generaFet } from "./web/orario/logica.js";
+process.stdout.write(generaFet(datiEsempio()));
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "Node non installato")
+class TestLogicaOrario(unittest.TestCase):
+    def test_logica(self):
+        file = sorted(str(p) for p in CARTELLA.glob("*.test.mjs"))
+        self.assertTrue(file, "nessun test trovato")
+        esito = subprocess.run(
+            ["node", "--test", *file],
+            capture_output=True, text=True, timeout=120,
+        )
+        self.assertEqual(esito.returncode, 0, esito.stdout + esito.stderr)
+
+
+def leggi_fet(testo):
+    """I dati e i vincoli del file .fet che interessano al controllo."""
+    radice = ET.fromstring(testo)
+    giorni = [d.findtext("Name") for d in radice.find("Days_List").findall("Day")]
+    ore = [h.findtext("Name") for h in radice.find("Hours_List").findall("Hour")]
+    attivita = {}
+    for a in radice.find("Activities_List").findall("Activity"):
+        attivita[a.findtext("Id")] = {
+            "docenti": [t.text for t in a.findall("Teacher")],
+            "classi": [s.text for s in a.findall("Students")],
+            "durata": int(a.findtext("Duration")),
+        }
+    vincoli = list(radice.find("Time_Constraints_List"))
+    return giorni, ore, attivita, vincoli
+
+
+def caselle_chiuse(vincolo):
+    return {(t.findtext("Day"), t.findtext("Hour")) for t in vincolo.findall("Not_Available_Time")}
+
+
+def controlla_orario(testo_fet, testo_risultato):
+    """Restituisce l'elenco delle violazioni dei vincoli obbligatori (vuoto = tutto bene)."""
+    giorni, ore, attivita, vincoli = leggi_fet(testo_fet)
+    posto = {}
+    for a in ET.fromstring(testo_risultato).findall("Activity"):
+        posto[a.findtext("Id")] = (a.findtext("Day"), a.findtext("Hour"))
+    errori = []
+    mancanti = set(attivita) - set(posto)
+    if mancanti:
+        errori.append(f"attività non collocate: {sorted(mancanti)}")
+
+    # Le caselle occupate da ciascun docente e da ciascuna classe.
+    docenti = defaultdict(list)
+    classi = defaultdict(list)
+    for id_, a in attivita.items():
+        if id_ not in posto:
+            continue
+        giorno, ora = posto[id_]
+        inizio = ore.index(ora)
+        if inizio + a["durata"] > len(ore):
+            errori.append(f"attività {id_} va oltre l'ultima ora")
+        for k in range(a["durata"]):
+            casella = (giorno, ore[min(inizio + k, len(ore) - 1)])
+            for d in a["docenti"]:
+                docenti[d].append(casella)
+            for c in a["classi"]:
+                classi[c].append(casella)
+
+    for chi, tabella in (("docente", docenti), ("classe", classi)):
+        for nome, caselle in tabella.items():
+            doppie = {c for c in caselle if caselle.count(c) > 1}
+            if doppie:
+                errori.append(f"{chi} {nome} in due posti insieme: {sorted(doppie)}")
+
+    def ore_del_giorno(caselle, giorno):
+        return sorted(ore.index(o) for g, o in set(caselle) if g == giorno)
+
+    def buche(posizioni):
+        return (posizioni[-1] - posizioni[0] + 1 - len(posizioni)) if posizioni else 0
+
+    for v in vincoli:
+        if v.findtext("Weight_Percentage") != "100" or v.findtext("Active") != "true":
+            continue
+        tipo = v.tag
+        if tipo == "ConstraintTeacherNotAvailableTimes":
+            nome = v.findtext("Teacher")
+            urti = set(docenti[nome]) & caselle_chiuse(v)
+            if urti:
+                errori.append(f"{nome} ha lezione quando non è disponibile: {sorted(urti)}")
+        elif tipo == "ConstraintStudentsSetNotAvailableTimes":
+            nome = v.findtext("Students")
+            urti = set(classi[nome]) & caselle_chiuse(v)
+            if urti:
+                errori.append(f"la classe {nome} ha lezione in ore chiuse: {sorted(urti)}")
+        elif tipo == "ConstraintStudentsMaxGapsPerWeek":
+            massimo = int(v.findtext("Max_Gaps"))
+            for nome, caselle in classi.items():
+                totale = sum(buche(ore_del_giorno(caselle, g)) for g in giorni)
+                if totale > massimo:
+                    errori.append(f"la classe {nome} ha {totale} ore buche")
+        elif tipo == "ConstraintStudentsEarlyMaxBeginningsAtSecondHour":
+            for nome, caselle in classi.items():
+                for g in giorni:
+                    pos = ore_del_giorno(caselle, g)
+                    if pos and pos[0] != 0:
+                        errori.append(f"la classe {nome} entra dopo la prima ora di {g}")
+        elif tipo == "ConstraintTeacherMaxDaysPerWeek":
+            nome = v.findtext("Teacher_Name")
+            usati = {g for g, _ in docenti[nome]}
+            if len(usati) > int(v.findtext("Max_Days_Per_Week")):
+                errori.append(f"{nome} lavora {len(usati)} giorni")
+        elif tipo == "ConstraintTeachersMaxGapsPerWeek":
+            massimo = int(v.findtext("Max_Gaps"))
+            for nome, caselle in docenti.items():
+                totale = sum(buche(ore_del_giorno(caselle, g)) for g in giorni)
+                if totale > massimo:
+                    errori.append(f"{nome} ha {totale} ore buche")
+        elif tipo == "ConstraintTeachersMaxHoursDaily":
+            massimo = int(v.findtext("Maximum_Hours_Daily"))
+            for nome, caselle in docenti.items():
+                for g in giorni:
+                    if len(ore_del_giorno(caselle, g)) > massimo:
+                        errori.append(f"{nome} ha più di {massimo} ore {g}")
+        elif tipo == "ConstraintMinDaysBetweenActivities":
+            ids = [x.text for x in v.findall("Activity_Id")]
+            usati = [posto[i][0] for i in ids if i in posto]
+            if len(set(usati)) < len(usati):
+                errori.append(f"le attività {ids} cadono due volte nello stesso giorno")
+    return errori
+
+
+@unittest.skipUnless(shutil.which("node") and shutil.which("fet-cl"), "Node o fet-cl non installati")
+class TestOrarioConFet(unittest.TestCase):
+    def test_fet_rispetta_i_vincoli_della_scuola_di_esempio(self):
+        fet = subprocess.run(
+            ["node", "--input-type=module", "-e", GENERA],
+            capture_output=True, text=True, timeout=60, cwd=RADICE, check=True,
+        ).stdout
+        with tempfile.TemporaryDirectory() as cartella:
+            cartella = Path(cartella)
+            (cartella / "esempio.fet").write_text(fet, encoding="utf-8")
+            esito = subprocess.run(
+                ["fet-cl", "--inputfile=esempio.fet", "--outputdir=risultato", "--timelimitseconds=60"],
+                capture_output=True, text=True, timeout=120, cwd=cartella,
+            )
+            uscita = esito.stdout + esito.stderr
+            self.assertIn("Simulation successful", uscita, uscita)
+            log = (cartella / "risultato" / "logs" / "file_open.log").read_text(encoding="utf-8-sig")
+            self.assertIn("Added 3 students years", log)
+            self.assertNotIn("warning", log.lower(), log)
+            risultato = next((cartella / "risultato" / "timetables").rglob("*_activities.xml"))
+            errori = controlla_orario(fet, risultato.read_text(encoding="utf-8-sig"))
+        self.assertEqual(errori, [], "\n".join(errori))
+
+    def test_il_controllo_si_accorge_delle_violazioni(self):
+        # Un orario sbagliato apposta: il controllo deve trovarlo.
+        fet = """<fet><Days_List><Day><Name>Lun</Name></Day></Days_List>
+          <Hours_List><Hour><Name>1</Name></Hour><Hour><Name>2</Name></Hour><Hour><Name>3</Name></Hour></Hours_List>
+          <Activities_List>
+            <Activity><Teacher>A</Teacher><Students>1A</Students><Duration>1</Duration><Id>1</Id></Activity>
+            <Activity><Teacher>A</Teacher><Students>2A</Students><Duration>1</Duration><Id>2</Id></Activity>
+          </Activities_List>
+          <Time_Constraints_List>
+            <ConstraintStudentsEarlyMaxBeginningsAtSecondHour><Weight_Percentage>100</Weight_Percentage>
+              <Max_Beginnings_At_Second_Hour>0</Max_Beginnings_At_Second_Hour><Active>true</Active>
+            </ConstraintStudentsEarlyMaxBeginningsAtSecondHour>
+          </Time_Constraints_List></fet>"""
+        risultato = """<Activities_Timetable>
+          <Activity><Id>1</Id><Day>Lun</Day><Hour>2</Hour></Activity>
+          <Activity><Id>2</Id><Day>Lun</Day><Hour>2</Hour></Activity>
+        </Activities_Timetable>"""
+        errori = controlla_orario(fet, risultato)
+        self.assertTrue(any("in due posti insieme" in e for e in errori), errori)
+        self.assertTrue(any("entra dopo la prima ora" in e for e in errori), errori)
+
+
+if __name__ == "__main__":
+    unittest.main()
