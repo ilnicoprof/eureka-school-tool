@@ -11,6 +11,13 @@ export const NOMI_GIORNI = {
   lun: "Lunedì", mar: "Martedì", mer: "Mercoledì", gio: "Giovedì", ven: "Venerdì", sab: "Sabato",
 };
 export const MAX_ORE = 10;
+export const MAX_POSTI = 6;
+
+// La settimana si sceglie all'inizio: corta (da lunedì a venerdì, quasi tutte le
+// medie) o lunga (anche il sabato).
+export const SETTIMANA_CORTA = ["lun", "mar", "mer", "gio", "ven"];
+export const SETTIMANA_LUNGA = [...GIORNI];
+export const settimanaLunga = (imp) => imp.giorni.includes("sab");
 export const VERSIONE_FET = "6.8.5";
 
 // Peso dei vincoli in FET: 100 = da rispettare sempre, sotto = se possibile.
@@ -42,9 +49,10 @@ export function regoleIniziali() {
 export function datiVuoti() {
   return {
     versione: 1,
-    impostazioni: { scuola: "", giorni: ["lun", "mar", "mer", "gio", "ven"], ore: 6 },
+    impostazioni: { scuola: "", giorni: [...SETTIMANA_CORTA], ore: 6 },
     classi: [],
     docenti: [],
+    spazi: [],
     lezioni: [],
     regole: regoleIniziali(),
     ultimoBackup: "",
@@ -63,10 +71,9 @@ export function normalizzaDati(grezzi) {
   const base = datiVuoti();
   if (!grezzi || typeof grezzi !== "object") return base;
   const i = grezzi.impostazioni || {};
-  const giorni = GIORNI.filter((g) => elenco(i.giorni).includes(g));
   base.impostazioni = {
     scuola: testo(i.scuola, 80),
-    giorni: giorni.length ? giorni : base.impostazioni.giorni,
+    giorni: elenco(i.giorni).includes("sab") ? [...SETTIMANA_LUNGA] : [...SETTIMANA_CORTA],
     ore: intero(i.ore, 1, MAX_ORE, 6),
   };
   const slotValidi = (v) => elenco(v).filter((s) => /^(lun|mar|mer|gio|ven|sab)-\d+$/.test(s));
@@ -78,12 +85,15 @@ export function normalizzaDati(grezzi) {
       giornoLibero: ["", "uno", ...GIORNI].includes(d.giornoLibero) ? d.giornoLibero : "",
       chiuse: slotValidi(d.chiuse),
     }));
+  base.spazi = elenco(grezzi.spazi).filter((s) => testo(s?.nome))
+    .map((s) => ({ nome: testo(s.nome, 40), posti: intero(s.posti, 1, MAX_POSTI, 1), chiuse: slotValidi(s.chiuse) }));
   base.lezioni = elenco(grezzi.lezioni).map((l) => ({
     materia: testo(l?.materia, 40),
     docenti: elenco(l?.docenti).map((x) => testo(x, 40)).filter(Boolean),
     classi: elenco(l?.classi).map((x) => testo(x, 20)).filter(Boolean),
     ore: intero(l?.ore, 1, 40, 1),
     divisione: testo(l?.divisione, 30),
+    spazio: testo(l?.spazio, 40),
   })).filter((l) => l.materia && l.classi.length);
   const r = grezzi.regole || {};
   const regola = (nome, campi) => {
@@ -113,8 +123,14 @@ export function datiEsempio() {
   ];
   // A. V. il lunedì entra alla seconda ora (per esempio un permesso per studio).
   dati.docenti.find((d) => d.nome === "A. V.").chiuse = ["lun-1"];
-  const cattedra = (docente, materia, ore, classi = ["1A", "2A", "3A"]) => classi
-    .map((classe) => ({ materia, docenti: [docente], classi: [classe], ore, divisione: "" }));
+  // Spazi condivisi: una palestra comunale chiusa il mercoledì (la usa un'altra
+  // scuola) e un'aula di informatica.
+  dati.spazi = [
+    { nome: "Palestra", posti: 1, chiuse: slotDelGiorno("mer", 6) },
+    { nome: "Aula di informatica", posti: 1, chiuse: [] },
+  ];
+  const cattedra = (docente, materia, ore, classi = ["1A", "2A", "3A"], spazio = "") => classi
+    .map((classe) => ({ materia, docenti: [docente], classi: [classe], ore, divisione: "", spazio }));
   dati.lezioni = [
     ...cattedra("M. R.", "Italiano", 6, ["1A", "2A"]),
     ...cattedra("L. B.", "Italiano", 6, ["3A"]),
@@ -124,15 +140,15 @@ export function datiEsempio() {
     ...cattedra("A. V.", "Matematica e scienze", 6),
     ...cattedra("G. C.", "Inglese", 3),
     ...cattedra("S. T.", "Seconda lingua", 2),
-    ...cattedra("P. F.", "Tecnologia", 2),
+    ...cattedra("P. F.", "Tecnologia", 2, undefined, "Aula di informatica"),
     ...cattedra("E. D.", "Arte e immagine", 2),
     ...cattedra("C. N.", "Musica", 2),
-    ...cattedra("F. G.", "Scienze motorie", 2),
+    ...cattedra("F. G.", "Scienze motorie", 2, undefined, "Palestra"),
   ];
   // Arte in blocco da 2 ore, Religione e Alternativa nella stessa ora.
   for (const l of dati.lezioni) if (l.materia === "Arte e immagine") l.divisione = "2";
   dati.lezioni.push(...["1A", "2A", "3A"].map((classe) => ({
-    materia: "Religione / Alternativa", docenti: ["R. P.", "D. S."], classi: [classe], ore: 1, divisione: "",
+    materia: "Religione / Alternativa", docenti: ["R. P.", "D. S."], classi: [classe], ore: 1, divisione: "", spazio: "",
   })));
   // In 3A una compresenza: Tecnologia con il docente di sostegno.
   dati.docenti.push({ nome: "B. M.", giornoLibero: "", chiuse: [] });
@@ -220,6 +236,23 @@ export function oreDiDocente(dati, nome) {
   return dati.lezioni.filter((l) => l.docenti.includes(nome)).reduce((s, l) => s + l.ore, 0);
 }
 
+export function oreDiSpazio(dati, nome) {
+  return dati.lezioni.filter((l) => l.spazio === nome).reduce((s, l) => s + l.ore, 0);
+}
+
+// Le ore di lezione che uno spazio può ospitare in una settimana: le ore in cui è
+// aperto, per il numero di classi che ci stanno insieme.
+export function postiSpazio(dati, spazio) {
+  const imp = dati.impostazioni;
+  return (slotSettimana(imp).length - chiuseValide(imp, spazio.chiuse).length) * spazio.posti;
+}
+
+// Per FET ogni posto è un'aula: una palestra per due classi diventa due aule.
+export function auleDi(spazio) {
+  if (spazio.posti === 1) return [spazio.nome];
+  return Array.from({ length: spazio.posti }, (_, k) => `${spazio.nome} (${k + 1})`);
+}
+
 export function postiClasse(dati, classe) {
   const imp = dati.impostazioni;
   return slotSettimana(imp).length - chiuseValide(imp, classe.chiuse).length;
@@ -255,24 +288,39 @@ export function postiDocente(dati, docente) {
 // Modifiche che toccano più elenchi
 
 // Cambia il nome di una classe o di un docente anche nelle lezioni.
+const UNO = { classi: "una classe", docenti: "un docente", spazi: "uno spazio" };
+const lunghezza = (tipo) => (tipo === "classi" ? 20 : 40);
+
+// Cambia il nome di una classe, di un docente o di uno spazio anche nelle lezioni.
 export function rinomina(dati, tipo, vecchio, nuovo) {
-  nuovo = testo(nuovo, tipo === "classi" ? 20 : 40);
+  nuovo = testo(nuovo, lunghezza(tipo));
   if (!nuovo || nuovo === vecchio) return false;
   if (dati[tipo].some((x) => x.nome.toLowerCase() === nuovo.toLowerCase())) {
-    throw new Error(`Esiste già ${tipo === "classi" ? "una classe" : "un docente"} con il nome «${nuovo}».`);
+    throw new Error(`Esiste già ${UNO[tipo]} con il nome «${nuovo}».`);
   }
   dati[tipo].find((x) => x.nome === vecchio).nome = nuovo;
-  for (const l of dati.lezioni) l[tipo] = l[tipo].map((x) => (x === vecchio ? nuovo : x));
+  for (const l of dati.lezioni) {
+    if (tipo === "spazi") { if (l.spazio === vecchio) l.spazio = nuovo; } else l[tipo] = l[tipo].map((x) => (x === vecchio ? nuovo : x));
+  }
   return true;
 }
 
-// Toglie una classe o un docente. Le lezioni rimaste senza classi spariscono;
-// quelle rimaste senza docenti restano, e i controlli lo segnalano.
+// Toglie una classe, un docente o uno spazio. Le lezioni rimaste senza classi
+// spariscono; quelle rimaste senza docenti restano, e i controlli lo segnalano;
+// quelle nello spazio tolto restano, senza spazio.
 export function elimina(dati, tipo, nome) {
   dati[tipo] = dati[tipo].filter((x) => x.nome !== nome);
-  for (const l of dati.lezioni) l[tipo] = l[tipo].filter((x) => x !== nome);
+  for (const l of dati.lezioni) {
+    if (tipo === "spazi") { if (l.spazio === nome) l.spazio = ""; } else l[tipo] = l[tipo].filter((x) => x !== nome);
+  }
   dati.lezioni = dati.lezioni.filter((l) => l.classi.length);
 }
+
+const NUOVO = {
+  classi: (nome) => ({ nome, chiuse: [] }),
+  docenti: (nome) => ({ nome, giornoLibero: "", chiuse: [] }),
+  spazi: (nome) => ({ nome, posti: 1, chiuse: [] }),
+};
 
 // Aggiunge nomi da un testo incollato: uno per riga, oppure separati da virgole.
 // Restituisce quanti sono stati aggiunti; i doppioni si saltano.
@@ -280,10 +328,10 @@ export function aggiungiNomi(dati, tipo, t) {
   const presenti = new Set(dati[tipo].map((x) => x.nome.toLowerCase()));
   let aggiunti = 0;
   for (const grezzo of String(t).split(/[\n,;\t]+/)) {
-    const nome = testo(grezzo, tipo === "classi" ? 20 : 40);
+    const nome = testo(grezzo, lunghezza(tipo));
     if (!nome || presenti.has(nome.toLowerCase())) continue;
     presenti.add(nome.toLowerCase());
-    dati[tipo].push(tipo === "classi" ? { nome, chiuse: [] } : { nome, giornoLibero: "", chiuse: [] });
+    dati[tipo].push(NUOVO[tipo](nome));
     aggiunti++;
   }
   return aggiunti;
@@ -291,8 +339,10 @@ export function aggiungiNomi(dati, tipo, t) {
 
 // Aggiunge una cattedra: una lezione per classe, oppure una sola lezione con
 // tutte le classi insieme (classi aperte, attività comuni).
-export function aggiungiCattedra(dati, { materia, docenti, classi, ore, divisione = "", insieme = false }) {
+export function aggiungiCattedra(dati, { materia, docenti, classi, ore, divisione = "", insieme = false, spazio = "" }) {
   materia = testo(materia, 40);
+  spazio = testo(spazio, 40);
+  if (spazio && !dati.spazi.some((s) => s.nome === spazio)) throw new Error(`Lo spazio «${spazio}» non c'è.`);
   docenti = [...new Set(elenco(docenti).map((x) => testo(x, 40)).filter(Boolean))];
   classi = [...new Set(elenco(classi).map((x) => testo(x, 20)).filter(Boolean))];
   ore = intero(ore, 1, 40, 0);
@@ -310,8 +360,8 @@ export function aggiungiCattedra(dati, { materia, docenti, classi, ore, division
     divisione = formattaDivisione(parti);
   }
   const nuove = insieme
-    ? [{ materia, docenti, classi, ore, divisione }]
-    : classi.map((c) => ({ materia, docenti: [...docenti], classi: [c], ore, divisione }));
+    ? [{ materia, docenti, classi, ore, divisione, spazio }]
+    : classi.map((c) => ({ materia, docenti: [...docenti], classi: [c], ore, divisione, spazio }));
   dati.lezioni.push(...nuove);
   return nuove.length;
 }
@@ -335,6 +385,8 @@ export function controlla(dati) {
   const doppi = (lista) => lista.map((x) => x.nome.toLowerCase()).filter((n, i, a) => a.indexOf(n) !== i);
   for (const n of new Set(doppi(dati.classi))) errori.push(`Due classi si chiamano «${n}».`);
   for (const n of new Set(doppi(dati.docenti))) errori.push(`Due docenti si chiamano «${n}».`);
+  for (const n of new Set(doppi(dati.spazi))) errori.push(`Due spazi si chiamano «${n}».`);
+  const nomiSpazi = new Set(dati.spazi.map((s) => s.nome));
   for (const n of dati.classi.filter((c) => nomiDocenti.has(c.nome)).map((c) => c.nome)) {
     errori.push(`«${n}» è sia una classe sia un docente: per FET i nomi devono essere diversi.`);
   }
@@ -343,6 +395,7 @@ export function controlla(dati) {
     const chi = `${l.materia} in ${l.classi.join(", ")}`;
     for (const c of l.classi) if (!nomiClassi.has(c)) errori.push(`${chi}: la classe ${c} non è nell'elenco.`);
     for (const d of l.docenti) if (!nomiDocenti.has(d)) errori.push(`${chi}: ${d} non è tra i docenti.`);
+    if (l.spazio && !nomiSpazi.has(l.spazio)) errori.push(`${chi}: lo spazio ${l.spazio} non è nell'elenco.`);
     if (!l.docenti.length) avvisi.push(`${chi} non ha un docente: FET la colloca lo stesso, ma nessuno la copre.`);
     const parti = divisioneDi(l, dati);
     if (!parti) { errori.push(`${chi}: la divisione «${l.divisione}» non si capisce.`); return; }
@@ -377,6 +430,16 @@ export function controlla(dati) {
         + `${giornoLiberoDi(dati, d) ? " (con il giorno libero)" : ""}.`);
     } else if (r.oreGiornoDocenti.attiva && ore > posti.conTetto) {
       errori.push(`${d.nome}: ${ore} ore non stanno in ${posti.giorni} giorni con al massimo ${r.oreGiornoDocenti.max} ore al giorno.`);
+    }
+  }
+
+  for (const s of dati.spazi) {
+    const ore = oreDiSpazio(dati, s.nome);
+    const posti = postiSpazio(dati, s);
+    if (!ore) avvisi.push(`${s.nome}: nessuna lezione lo usa.`);
+    else if (ore > posti) {
+      errori.push(`${s.nome}: servono ${ore} ore ma è disponibile per ${posti}`
+        + `${s.posti > 1 ? ` (${s.posti} classi alla volta)` : ""}.`);
     }
   }
 
@@ -478,7 +541,11 @@ export function generaFet(dati) {
     });
   }
   parti.push(blocco("Activities_List", righeAttivita), "");
-  parti.push("<Buildings_List>\n</Buildings_List>", "", "<Rooms_List>\n</Rooms_List>", "");
+  parti.push("<Buildings_List>\n</Buildings_List>", "");
+  parti.push(blocco("Rooms_List", dati.spazi.flatMap((s) => auleDi(s).flatMap((aula) => [
+    "<Room>", tag("Name", aula), tag("Building", ""), tag("Capacity", 30000), tag("Virtual", "false"),
+    tag("Comments", ""), "</Room>",
+  ]))), "");
 
   // Vincoli di tempo
   const tempo = [vincolo("ConstraintBasicCompulsoryTime", 100, [])];
@@ -521,7 +588,28 @@ export function generaFet(dati) {
     }
   }
   parti.push(blocco("Time_Constraints_List", tempo), "");
-  parti.push(blocco("Space_Constraints_List", [vincolo("ConstraintBasicCompulsorySpace", 100, [])]), "");
+  // Vincoli di spazio: le lezioni con uno spazio vanno in una delle sue aule; le
+  // altre si fanno nell'aula della classe e FET non se ne occupa.
+  const spazio = [vincolo("ConstraintBasicCompulsorySpace", 100, [])];
+  for (const s of dati.spazi) {
+    const chiuse = chiuseValide(imp, s.chiuse);
+    if (!chiuse.length) continue;
+    for (const aula of auleDi(s)) {
+      spazio.push(vincolo("ConstraintRoomNotAvailableTimes", 100, [tag("Room", aula), ...caselleNonDisponibili(imp, chiuse)]));
+    }
+  }
+  for (const { lezione: l, ids } of gruppi) {
+    const s = dati.spazi.find((x) => x.nome === l.spazio);
+    if (!s) continue;
+    const aule = auleDi(s);
+    for (const id of ids) {
+      spazio.push(vincolo("ConstraintActivityPreferredRooms", 100, [
+        tag("Activity_Id", id), tag("Number_of_Preferred_Rooms", aule.length),
+        ...aule.map((a) => tag("Preferred_Room", a)),
+      ]));
+    }
+  }
+  parti.push(blocco("Space_Constraints_List", spazio), "");
   parti.push("</fet>", "");
   return parti.join("\n");
 }
@@ -541,5 +629,6 @@ export function riepilogo(dati) {
     lezioni: dati.lezioni.length,
     ore: dati.lezioni.reduce((s, l) => s + l.ore, 0),
     attivita: gruppi.reduce((s, g) => s + g.ids.length, 0),
+    spazi: dati.spazi.length,
   };
 }

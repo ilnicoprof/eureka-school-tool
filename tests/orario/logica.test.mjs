@@ -10,6 +10,7 @@ import {
   datiVuoti, datiEsempio, normalizzaDati, slotDelGiorno, leggiDivisione, divisioneAutomatica,
   divisioneDi, giorniUtili, conGiornoLibero, giornoLiberoDi, oreDiClasse, oreDiDocente, postiClasse, postiDocente, rinomina, elimina,
   aggiungiNomi, aggiungiCattedra, controlla, generaFet, attivita, nomeFileFet, riepilogo,
+  oreDiSpazio, postiSpazio, auleDi, settimanaLunga, SETTIMANA_CORTA,
 } from "../../web/orario/logica.js";
 
 // Una scuola minima: due classi da 4 ore (2 giorni × 2 ore), due docenti.
@@ -297,10 +298,10 @@ test("i dati salvati tornano uguali, quelli rovinati si riparano", () => {
     lezioni: [{ materia: "Arte", classi: ["1A"], ore: "2" }, { materia: "", classi: ["1A"] }],
     regole: { bucheDocenti: { max: "7", attiva: 0 } },
   });
-  assert.deepEqual(strani.impostazioni, { scuola: "", giorni: ["lun"], ore: 6 });
+  assert.deepEqual(strani.impostazioni, { scuola: "", giorni: SETTIMANA_CORTA, ore: 6 });
   assert.deepEqual(strani.classi, [{ nome: "1A", chiuse: [] }]);
   assert.deepEqual(strani.docenti, [{ nome: "X", giornoLibero: "", chiuse: ["lun-1"] }]);
-  assert.deepEqual(strani.lezioni, [{ materia: "Arte", docenti: [], classi: ["1A"], ore: 2, divisione: "" }]);
+  assert.deepEqual(strani.lezioni, [{ materia: "Arte", docenti: [], classi: ["1A"], ore: 2, divisione: "", spazio: "" }]);
   assert.deepEqual(strani.regole.bucheDocenti, { attiva: false, max: 7 });
   assert.deepEqual(normalizzaDati("rotto"), datiVuoti());
 });
@@ -312,5 +313,73 @@ test("nome del file e riepilogo", () => {
   assert.equal(nomeFileFet(dati), "i-c-citta-2026-27.fet");
   dati.impostazioni.scuola = "";
   assert.equal(nomeFileFet(dati), "orario.fet");
-  assert.deepEqual(riepilogo(dati), { classi: 3, docenti: 12, lezioni: 33, ore: 90, attivita: 81 });
+  assert.deepEqual(riepilogo(dati), { classi: 3, docenti: 12, lezioni: 33, ore: 90, attivita: 81, spazi: 2 });
+});
+
+test("la settimana è corta o lunga, nient'altro", () => {
+  const conSabato = normalizzaDati({ impostazioni: { giorni: ["lun", "sab"] } });
+  assert.deepEqual(conSabato.impostazioni.giorni, ["lun", "mar", "mer", "gio", "ven", "sab"]);
+  assert.equal(settimanaLunga(conSabato.impostazioni), true);
+  const senza = normalizzaDati({ impostazioni: { giorni: ["mar", "gio"] } });
+  assert.deepEqual(senza.impostazioni.giorni, SETTIMANA_CORTA);
+  assert.equal(settimanaLunga(senza.impostazioni), false);
+});
+
+test("spazi: ore usate, ore disponibili, aule per FET", () => {
+  const dati = datiEsempio();
+  const palestra = dati.spazi[0];
+  assert.equal(oreDiSpazio(dati, "Palestra"), 6);
+  assert.equal(postiSpazio(dati, palestra), 24, "chiusa il mercoledì: 4 giorni da 6 ore");
+  palestra.posti = 2;
+  assert.equal(postiSpazio(dati, palestra), 48);
+  assert.deepEqual(auleDi(palestra), ["Palestra (1)", "Palestra (2)"]);
+  assert.deepEqual(auleDi(dati.spazi[1]), ["Aula di informatica"]);
+});
+
+test("spazi: rinominare, eliminare, aggiungere una cattedra", () => {
+  const dati = datiEsempio();
+  rinomina(dati, "spazi", "Palestra", "Palestra comunale");
+  assert.equal(oreDiSpazio(dati, "Palestra comunale"), 6);
+  assert.throws(() => rinomina(dati, "spazi", "Palestra comunale", "aula di informatica"), /Esiste già uno spazio/);
+  assert.throws(() => aggiungiCattedra(dati, { materia: "Musica", docenti: ["C. N."], classi: ["1A"], ore: 1, spazio: "Aula di musica" }),
+    /Lo spazio «Aula di musica» non c'è/);
+  assert.equal(aggiungiNomi(dati, "spazi", "Aula di musica"), 1);
+  assert.deepEqual(dati.spazi.at(-1), { nome: "Aula di musica", posti: 1, chiuse: [] });
+  aggiungiCattedra(dati, { materia: "Coro", docenti: ["C. N."], classi: ["1A", "2A"], ore: 1, spazio: "Aula di musica", insieme: true });
+  assert.equal(dati.lezioni.at(-1).spazio, "Aula di musica");
+  elimina(dati, "spazi", "Palestra comunale");
+  assert.ok(dati.lezioni.filter((l) => l.materia === "Scienze motorie").every((l) => l.spazio === ""));
+  assert.equal(dati.lezioni.filter((l) => l.materia === "Scienze motorie").length, 3, "le lezioni restano");
+});
+
+test("spazi: i controlli trovano lo spazio che non basta", () => {
+  const dati = datiEsempio();
+  dati.spazi[0].chiuse = ["lun", "mar", "mer", "gio"].flatMap((g) => slotDelGiorno(g, 6)).concat(["ven-1"]);
+  let { errori } = controlla(dati);
+  assert.ok(errori.includes("Palestra: servono 6 ore ma è disponibile per 5."), errori);
+  dati.spazi[0].posti = 2;
+  ({ errori } = controlla(dati));
+  assert.deepEqual(errori, []);
+  dati.lezioni[0].spazio = "Cortile";
+  assert.ok(controlla(dati).errori.some((e) => e.includes("lo spazio Cortile non è nell'elenco")));
+  dati.lezioni[0].spazio = "";
+  dati.spazi.push({ nome: "Laboratorio", posti: 1, chiuse: [] });
+  assert.ok(controlla(dati).avvisi.includes("Laboratorio: nessuna lezione lo usa."));
+});
+
+test("spazi nel file .fet: aule, chiusure e lezioni nelle aule giuste", () => {
+  const dati = datiEsempio();
+  dati.spazi[0].posti = 2;
+  const fet = generaFet(dati);
+  const aule = blocchi(blocchi(fet, "Rooms_List")[0], "Room");
+  assert.equal(aule.length, 3);
+  assert.match(aule[0], /<Name>Palestra \(1\)<\/Name>\n\t<Building><\/Building>\n\t<Capacity>30000<\/Capacity>\n\t<Virtual>false<\/Virtual>/);
+  const chiusure = blocchi(fet, "ConstraintRoomNotAvailableTimes");
+  assert.equal(chiusure.length, 2, "una per ciascuna aula della palestra");
+  assert.match(chiusure[1], /<Room>Palestra \(2\)<\/Room>\n\t<Number_of_Not_Available_Times>6</);
+  const preferite = blocchi(fet, "ConstraintActivityPreferredRooms");
+  assert.equal(preferite.length, 12, "Scienze motorie e Tecnologia: 2 lezioni per 3 classi ciascuna");
+  assert.match(preferite[0], /<Number_of_Preferred_Rooms>1<\/Number_of_Preferred_Rooms>\n\t<Preferred_Room>Aula di informatica</);
+  assert.match(preferite[6], /<Number_of_Preferred_Rooms>2<\/Number_of_Preferred_Rooms>\n\t<Preferred_Room>Palestra \(1\)<\/Preferred_Room>\n\t<Preferred_Room>Palestra \(2\)</);
+  assert.match(fet, /<Space_Constraints_List>\n<ConstraintBasicCompulsorySpace>/);
 });

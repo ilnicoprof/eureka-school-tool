@@ -70,6 +70,22 @@ span.casella.libera {
 .cattedra details { margin: .4rem 0; }
 .cattedra details[open] { border-left: 3px solid var(--riga); padding-left: .8rem; }
 
+/* Settimana corta o lunga, la prima scelta */
+fieldset.settimana { display: flex; flex-wrap: wrap; gap: 10px; }
+fieldset.settimana legend { width: 100%; }
+.scelta-settimana { position: relative; cursor: pointer; }
+.scelta-settimana input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.scelta-settimana span {
+  display: inline-block; padding: 8px 16px; border: 2px solid var(--inchiostro); border-radius: 14px;
+  background: var(--biglietto); font-weight: 600;
+}
+.scelta-settimana span b { display: block; font-family: var(--f-titoli); font-size: 1.1rem; }
+.scelta-settimana input:checked + span { background: var(--inchiostro); color: var(--carta); box-shadow: 3px 3px 0 var(--accento); }
+.scelta-settimana input:focus-visible + span { outline: 3px solid var(--accento); outline-offset: 2px; }
+
+/* Spazi */
+label.posti { white-space: nowrap; font-weight: 700; }
+
 /* Regole */
 .regola { border-bottom: 2px dashed var(--riga); padding: .5rem 0 .7rem; }
 .regola .spunta { align-items: center; }

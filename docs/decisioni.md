@@ -376,6 +376,27 @@ aggiunge il sabato). Chi manca un giorno intero per altri motivi (spezzone,
 part-time) lo segna tra le indisponibilità, con un clic sul nome del giorno.
 La prova con `fet-cl` gira su entrambe le settimane.
 
+La scelta tra settimana corta e lunga è la prima della scheda *Scuola*, con due
+sole possibilità: da lunedì a venerdì o da lunedì a sabato. Le caselle giorno per
+giorno permettevano settimane che nessuna scuola fa, e la differenza che conta
+(c'è o no il giorno libero) non si vedeva.
+
+## Orario: solo gli spazi condivisi
+
+In una media quasi tutte le lezioni si fanno nell'aula della classe: dare un'aula
+a ogni lezione sarebbe lavoro inutile e renderebbe il calcolo più difficile. Si
+scrivono solo gli spazi che più classi si contendono (palestra, laboratori), e si
+sceglie lo spazio solo per le lezioni che li usano; le altre per FET non hanno
+aula, e FET non se ne occupa.
+
+Per FET un'aula ospita una lezione alla volta. Una palestra che ospita due classi
+insieme diventa quindi due aule («Palestra (1)», «Palestra (2)») e la lezione può
+andare in una qualunque delle due (*ConstraintActivityPreferredRooms*). Le ore in
+cui uno spazio è chiuso diventano indisponibilità di ciascuna delle sue aule. Il
+controllo prima dell'esportazione confronta le ore che usano lo spazio con quelle
+che può ospitare; il verificatore dei test controlla che nessuna aula sia usata da
+due lezioni insieme o quando è chiusa, e che ogni lezione stia in un'aula ammessa.
+
 ## Orario: quali regole possono essere «se possibile»
 
 In FET ogni vincolo ha un peso (100 = obbligatorio). Provando con `fet-cl` è

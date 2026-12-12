@@ -16,10 +16,11 @@ server. Per passare il lavoro a un collega o su un altro computer:
 
 Le schede vanno in ordine.
 
-1. **Scuola**: giorni di lezione e ore al giorno. Con il tempo prolungato, le ore
-   sono quelle della giornata più lunga (pomeriggio compreso). Con la settimana
-   corta (cinque giorni, come in quasi tutte le medie) non esiste il giorno libero
-   dei docenti, e la pagina non lo propone.
+1. **Scuola**: per prima cosa la settimana, **corta** (da lunedì a venerdì, come
+   in quasi tutte le medie) o **lunga** (anche il sabato); con la settimana corta
+   non esiste il giorno libero dei docenti, e la pagina non lo propone. Poi le ore
+   al giorno: con il tempo prolungato, quelle della giornata più lunga (pomeriggio
+   compreso).
 2. **Classi**: si scrivono o si incollano (una per riga). Per ogni classe si
    aprono le *ore di scuola* e si segnano con ✕ le ore in cui la classe non ha
    lezione: un'uscita anticipata, i pomeriggi del tempo normale. Accanto, il
@@ -32,7 +33,18 @@ Le schede vanno in ordine.
    - **giorno libero**, solo se la scuola fa lezione anche il sabato: *uno
      qualsiasi* (lo sceglie FET, quello che rende l'orario migliore) oppure un
      giorno preciso (quel giorno il docente non c'è).
-4. **Cattedre**: docente, materia, ore a settimana e classi. Scegliendo più
+4. **Spazi**: solo quelli che più classi si contendono (palestra, laboratori, aula
+   di informatica o di musica); le lezioni nell'aula della classe non hanno bisogno
+   di nulla. Per ogni spazio:
+   - **quante classi insieme**: una palestra con due metà, o con due docenti di
+     Scienze motorie in contemporanea, ne ospita 2;
+   - **quando è aperto**: le ore in cui non si può usare (✕), per esempio una
+     palestra comunale prenotata da un'altra scuola.
+
+   Accanto, il conto *ore che lo usano / ore che può ospitare*.
+5. **Cattedre**: docente, materia, ore a settimana, classi e, se ci sono spazi,
+   **dove** (di base l'aula della classe). Lo spazio di ogni lezione si può
+   cambiare anche nella tabella delle lezioni. Scegliendo più
    classi si creano più lezioni uguali, una per classe («Matematica, 6 ore, 1A 2A
    3A» sono tre lezioni da 6 ore). In *Compresenza o classi insieme*:
    - **insieme a un altro docente**: sostegno in compresenza, oppure Religione con
@@ -46,10 +58,10 @@ Le schede vanno in ordine.
    Se resta vuota vale quella proposta in grigio: una lezione al giorno finché
    bastano i giorni in cui il docente c'è, poi lezioni più lunghe (6 ore in 5
    giorni → 2+1+1+1+1; per uno spezzone presente 2 giorni → 3+3).
-5. **Regole** per tutto l'orario: massimo di ore buche e di ore al giorno per i
+6. **Regole** per tutto l'orario: massimo di ore buche e di ore al giorno per i
    docenti, lezioni della stessa materia in giorni diversi. Le classi non hanno
    mai ore buche ed entrano sempre alla prima ora.
-6. **Esporta per FET**: l'elenco dei problemi da sistemare (il file non si scarica
+7. **Esporta per FET**: l'elenco dei problemi da sistemare (il file non si scarica
    finché ce ne sono) e di quelli da guardare, poi il pulsante per scaricare il
    file `.fet`.
 
@@ -74,6 +86,4 @@ nella pagina.
 
 - Non rilegge l'orario calcolato da FET: per ora si stampa da FET. Rileggerlo
   servirà a passarlo a Sostituzioni e Residui.
-- Non gestisce aule e laboratori: se due classi non possono usare la palestra
-  insieme, per ora lo si aggiunge in FET.
 - Non importa le cattedre da un foglio di calcolo: si inseriscono dal modulo.

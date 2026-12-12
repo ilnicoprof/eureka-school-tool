@@ -31,6 +31,7 @@ if (process.argv[1] === "sabato") {
   dati.docenti.find((d) => d.nome === "M. R.").giornoLibero = "uno";
   dati.docenti.find((d) => d.nome === "G. C.").giornoLibero = "mer";
   dati.docenti.find((d) => d.nome === "C. N.").chiuse.push("sab-1", "sab-2", "sab-3", "sab-4", "sab-5");
+  dati.spazi[0].posti = 2;
 }
 process.stdout.write(generaFet(dati));
 """
@@ -60,7 +61,7 @@ def leggi_fet(testo):
             "classi": [s.text for s in a.findall("Students")],
             "durata": int(a.findtext("Duration")),
         }
-    vincoli = list(radice.find("Time_Constraints_List"))
+    vincoli = list(radice.find("Time_Constraints_List")) + list(radice.find("Space_Constraints_List"))
     return giorni, ore, attivita, vincoli
 
 
@@ -72,8 +73,10 @@ def controlla_orario(testo_fet, testo_risultato):
     """Restituisce l'elenco delle violazioni dei vincoli obbligatori (vuoto = tutto bene)."""
     giorni, ore, attivita, vincoli = leggi_fet(testo_fet)
     posto = {}
+    aula_di = {}
     for a in ET.fromstring(testo_risultato).findall("Activity"):
         posto[a.findtext("Id")] = (a.findtext("Day"), a.findtext("Hour"))
+        aula_di[a.findtext("Id")] = a.findtext("Room") or ""
     errori = []
     mancanti = set(attivita) - set(posto)
     if mancanti:
@@ -82,6 +85,7 @@ def controlla_orario(testo_fet, testo_risultato):
     # Le caselle occupate da ciascun docente e da ciascuna classe.
     docenti = defaultdict(list)
     classi = defaultdict(list)
+    aule = defaultdict(list)
     for id_, a in attivita.items():
         if id_ not in posto:
             continue
@@ -95,8 +99,10 @@ def controlla_orario(testo_fet, testo_risultato):
                 docenti[d].append(casella)
             for c in a["classi"]:
                 classi[c].append(casella)
+            if aula_di.get(id_):
+                aule[aula_di[id_]].append(casella)
 
-    for chi, tabella in (("docente", docenti), ("classe", classi)):
+    for chi, tabella in (("docente", docenti), ("classe", classi), ("aula", aule)):
         for nome, caselle in tabella.items():
             doppie = {c for c in caselle if caselle.count(c) > 1}
             if doppie:
@@ -151,6 +157,16 @@ def controlla_orario(testo_fet, testo_risultato):
                 for g in giorni:
                     if len(ore_del_giorno(caselle, g)) > massimo:
                         errori.append(f"{nome} ha più di {massimo} ore {g}")
+        elif tipo == "ConstraintRoomNotAvailableTimes":
+            nome = v.findtext("Room")
+            urti = set(aule[nome]) & caselle_chiuse(v)
+            if urti:
+                errori.append(f"l'aula {nome} è usata quando è chiusa: {sorted(urti)}")
+        elif tipo == "ConstraintActivityPreferredRooms":
+            id_ = v.findtext("Activity_Id")
+            ammesse = {x.text for x in v.findall("Preferred_Room")}
+            if aula_di.get(id_) not in ammesse:
+                errori.append(f"l'attività {id_} è in {aula_di.get(id_)!r}, non in {sorted(ammesse)}")
         elif tipo == "ConstraintMinDaysBetweenActivities":
             ids = [x.text for x in v.findall("Activity_Id")]
             usati = [posto[i][0] for i in ids if i in posto]
@@ -174,9 +190,12 @@ class TestOrarioConFet(unittest.TestCase):
             ["node", "--input-type=module", "-e", GENERA, variante],
             capture_output=True, text=True, timeout=60, cwd=RADICE, check=True,
         ).stdout
+        self.assertIn("<ConstraintActivityPreferredRooms>", fet)
+        self.assertIn("<ConstraintRoomNotAvailableTimes>", fet)
         if variante == "sabato":
             self.assertIn("<ConstraintTeacherMaxDaysPerWeek>", fet)
             self.assertIn("<Name>Sabato</Name>", fet)
+            self.assertIn("<Name>Palestra (2)</Name>", fet)
         with tempfile.TemporaryDirectory() as cartella:
             cartella = Path(cartella)
             (cartella / "esempio.fet").write_text(fet, encoding="utf-8")
@@ -199,19 +218,26 @@ class TestOrarioConFet(unittest.TestCase):
           <Activities_List>
             <Activity><Teacher>A</Teacher><Students>1A</Students><Duration>1</Duration><Id>1</Id></Activity>
             <Activity><Teacher>A</Teacher><Students>2A</Students><Duration>1</Duration><Id>2</Id></Activity>
+            <Activity><Teacher>B</Teacher><Students>3A</Students><Duration>1</Duration><Id>3</Id></Activity>
           </Activities_List>
           <Time_Constraints_List>
             <ConstraintStudentsEarlyMaxBeginningsAtSecondHour><Weight_Percentage>100</Weight_Percentage>
               <Max_Beginnings_At_Second_Hour>0</Max_Beginnings_At_Second_Hour><Active>true</Active>
             </ConstraintStudentsEarlyMaxBeginningsAtSecondHour>
-          </Time_Constraints_List></fet>"""
+          </Time_Constraints_List>
+          <Space_Constraints_List>
+            <ConstraintActivityPreferredRooms><Weight_Percentage>100</Weight_Percentage><Activity_Id>3</Activity_Id>
+              <Preferred_Room>Palestra</Preferred_Room><Active>true</Active></ConstraintActivityPreferredRooms>
+          </Space_Constraints_List></fet>"""
         risultato = """<Activities_Timetable>
           <Activity><Id>1</Id><Day>Lun</Day><Hour>2</Hour></Activity>
-          <Activity><Id>2</Id><Day>Lun</Day><Hour>2</Hour></Activity>
+          <Activity><Id>2</Id><Day>Lun</Day><Hour>2</Hour><Room>Palestra</Room></Activity>
+          <Activity><Id>3</Id><Day>Lun</Day><Hour>2</Hour><Room>Aula 1</Room></Activity>
         </Activities_Timetable>"""
         errori = controlla_orario(fet, risultato)
         self.assertTrue(any("in due posti insieme" in e for e in errori), errori)
         self.assertTrue(any("entra dopo la prima ora" in e for e in errori), errori)
+        self.assertTrue(any("l'attività 3 è in 'Aula 1'" in e for e in errori), errori)
 
 
 if __name__ == "__main__":
