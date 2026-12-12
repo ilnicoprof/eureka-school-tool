@@ -1,8 +1,8 @@
 # Orario
 
 Pagina web per chi prepara l'orario della scuola. Non calcola l'orario da sola:
-raccoglie i dati con le parole della scuola (classi, docenti, cattedre, giorno
-libero, compresenze), controlla che i conti tornino e prepara il file per
+raccoglie i dati con le parole della scuola (classi, docenti, cattedre,
+indisponibilità, compresenze), controlla che i conti tornino e prepara il file per
 [FET](https://lalescu.ro/liviu/fet/), il programma libero e gratuito che calcola
 l'orario. Perché questa divisione dei compiti: vedi [decisioni](decisioni.md#orario-fet-calcola-la-pagina-traduce).
 
@@ -17,18 +17,21 @@ server. Per passare il lavoro a un collega o su un altro computer:
 Le schede vanno in ordine.
 
 1. **Scuola**: giorni di lezione e ore al giorno. Con il tempo prolungato, le ore
-   sono quelle della giornata più lunga (pomeriggio compreso).
+   sono quelle della giornata più lunga (pomeriggio compreso). Con la settimana
+   corta (cinque giorni, come in quasi tutte le medie) non esiste il giorno libero
+   dei docenti, e la pagina non lo propone.
 2. **Classi**: si scrivono o si incollano (una per riga). Per ogni classe si
    aprono le *ore di scuola* e si segnano con ✕ le ore in cui la classe non ha
    lezione: un'uscita anticipata, i pomeriggi del tempo normale. Accanto, il
    conto *ore assegnate / ore di scuola*: verde se tornano, giallo se ne mancano,
    rosso se sono troppe.
 3. **Docenti**: come le classi. Per ognuno:
-   - **giorno libero**: *uno qualsiasi* (lo sceglie FET, quello che rende l'orario
-     migliore) oppure un giorno preciso (quel giorno il docente non c'è);
    - **disponibilità**: le ore in cui non può fare lezione (✕), per esempio uno
-     spezzone che il giovedì insegna in un'altra scuola. Un clic sul nome del
-     giorno chiude o riapre tutto il giorno.
+     spezzone che il giovedì insegna in un'altra scuola, o un part-time che il
+     venerdì non c'è. Un clic sul nome del giorno chiude o riapre tutto il giorno;
+   - **giorno libero**, solo se la scuola fa lezione anche il sabato: *uno
+     qualsiasi* (lo sceglie FET, quello che rende l'orario migliore) oppure un
+     giorno preciso (quel giorno il docente non c'è).
 4. **Cattedre**: docente, materia, ore a settimana e classi. Scegliendo più
    classi si creano più lezioni uguali, una per classe («Matematica, 6 ore, 1A 2A
    3A» sono tre lezioni da 6 ore). In *Compresenza o classi insieme*:
@@ -41,8 +44,8 @@ Le schede vanno in ordine.
    La **divisione** dice come spezzare le ore nella settimana: «2+2+1+1» sono due
    lezioni da due ore e due da un'ora; «2» per Arte è un blocco unico di due ore.
    Se resta vuota vale quella proposta in grigio: una lezione al giorno finché
-   bastano i giorni in cui il docente c'è, poi lezioni più lunghe (6 ore con un
-   giorno libero → 2+2+1+1).
+   bastano i giorni in cui il docente c'è, poi lezioni più lunghe (6 ore in 5
+   giorni → 2+1+1+1+1; per uno spezzone presente 2 giorni → 3+3).
 5. **Regole** per tutto l'orario: massimo di ore buche e di ore al giorno per i
    docenti, lezioni della stessa materia in giorni diversi. Le classi non hanno
    mai ore buche ed entrano sempre alla prima ora.

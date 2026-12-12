@@ -1,5 +1,5 @@
 // Logica della pagina dell'orario: i dati della scuola con le parole della scuola
-// (classi, docenti, cattedre, giorno libero, compresenze) e la loro traduzione nel
+// (classi, docenti, cattedre, indisponibilità, compresenze) e la loro traduzione nel
 // file che legge FET, il programma libero che calcola l'orario.
 // Nessun accesso alla pagina: si prova con `node --test tests/orario/`.
 //
@@ -104,15 +104,15 @@ export function datiEsempio() {
   const dati = datiVuoti();
   dati.impostazioni.scuola = "Scuola di prova";
   dati.classi = ["1A", "2A", "3A"].map((nome) => ({ nome, chiuse: [] }));
-  const docenti = [
-    ["M. R.", "uno"], ["L. B.", ""], ["A. V.", "mer"], ["G. C.", ""], ["S. T.", "uno"],
-    ["P. F.", ""], ["E. D.", ""], ["C. N.", ""], ["F. G.", ""], ["R. P.", ""], ["D. S.", ""],
-  ];
-  dati.docenti = docenti.map(([nome, giornoLibero]) => ({ nome, giornoLibero, chiuse: [] }));
+  // Settimana corta, come in quasi tutte le medie: nessun giorno libero.
+  const docenti = ["M. R.", "L. B.", "A. V.", "G. C.", "S. T.", "P. F.", "E. D.", "C. N.", "F. G.", "R. P.", "D. S."];
+  dati.docenti = docenti.map((nome) => ({ nome, giornoLibero: "", chiuse: [] }));
   // C. N. è uno spezzone: insegna altrove il giovedì e il venerdì.
   dati.docenti.find((d) => d.nome === "C. N.").chiuse = [
     ...slotDelGiorno("gio", 6), ...slotDelGiorno("ven", 6),
   ];
+  // A. V. il lunedì entra alla seconda ora (per esempio un permesso per studio).
+  dati.docenti.find((d) => d.nome === "A. V.").chiuse = ["lun-1"];
   const cattedra = (docente, materia, ore, classi = ["1A", "2A", "3A"]) => classi
     .map((classe) => ({ materia, docenti: [docente], classi: [classe], ore, divisione: "" }));
   dati.lezioni = [
@@ -176,6 +176,20 @@ export function divisioneAutomatica(ore, giorni) {
   return [...Array(resto).fill(base + 1), ...Array(giorni - resto).fill(base)];
 }
 
+// Il giorno libero esiste solo con la settimana lunga (sei giorni di lezione):
+// con la settimana corta, tipica delle medie, non c'è. Se un docente manca un
+// giorno intero (spezzone, part-time) lo si segna tra le indisponibilità.
+export const conGiornoLibero = (imp) => imp.giorni.length >= 6;
+
+// Il giorno libero che vale davvero: "" se la settimana è corta o se il giorno
+// scelto non è più tra quelli di lezione.
+export function giornoLiberoDi(dati, docente) {
+  const imp = dati.impostazioni;
+  const g = docente.giornoLibero;
+  if (!conGiornoLibero(imp) || !g) return "";
+  return g === "uno" || imp.giorni.includes(g) ? g : "";
+}
+
 // I giorni in cui una lezione può cadere: quelli di scuola, meno il giorno libero
 // e i giorni di indisponibilità completa dei suoi docenti.
 export function giorniUtili(dati, lezione) {
@@ -221,9 +235,10 @@ export function postiDocente(dati, docente) {
     giorno: g,
     ore: slotDelGiorno(g, imp.ore).filter((s) => !chiuse.has(s)).length,
   }));
+  const libero = giornoLiberoDi(dati, docente);
   let giorni = perGiorno;
-  if (GIORNI.includes(docente.giornoLibero)) giorni = perGiorno.filter((x) => x.giorno !== docente.giornoLibero);
-  else if (docente.giornoLibero === "uno") {
+  if (GIORNI.includes(libero)) giorni = perGiorno.filter((x) => x.giorno !== libero);
+  else if (libero === "uno") {
     const piuLungo = Math.max(...perGiorno.map((x) => x.ore));
     const k = perGiorno.findIndex((x) => x.ore === piuLungo);
     giorni = perGiorno.filter((_, i) => i !== k);
@@ -359,7 +374,7 @@ export function controlla(dati) {
     if (!ore) { avvisi.push(`${d.nome} non ha lezioni.`); continue; }
     if (ore > posti.ore) {
       errori.push(`${d.nome}: ${ore} ore di lezione ma solo ${posti.ore} ore libere nella settimana`
-        + `${d.giornoLibero ? " (con il giorno libero)" : ""}.`);
+        + `${giornoLiberoDi(dati, d) ? " (con il giorno libero)" : ""}.`);
     } else if (r.oreGiornoDocenti.attiva && ore > posti.conTetto) {
       errori.push(`${d.nome}: ${ore} ore non stanno in ${posti.giorni} giorni con al massimo ${r.oreGiornoDocenti.max} ore al giorno.`);
     }
@@ -478,12 +493,13 @@ export function generaFet(dati) {
     let chiuse = chiuseValide(imp, d.chiuse);
     // Il giorno libero su un giorno preciso è un giorno intero di indisponibilità:
     // per FET le indisponibilità sono sempre obbligatorie.
-    if (GIORNI.includes(d.giornoLibero) && imp.giorni.includes(d.giornoLibero)) {
-      chiuse = [...new Set([...chiuse, ...slotDelGiorno(d.giornoLibero, imp.ore)])];
+    const libero = giornoLiberoDi(dati, d);
+    if (GIORNI.includes(libero)) {
+      chiuse = [...new Set([...chiuse, ...slotDelGiorno(libero, imp.ore)])];
       chiuse = slotSettimana(imp).filter((s) => chiuse.includes(s));
     }
     if (chiuse.length) tempo.push(vincolo("ConstraintTeacherNotAvailableTimes", 100, [tag("Teacher", d.nome), ...caselleNonDisponibili(imp, chiuse)]));
-    if (d.giornoLibero === "uno") {
+    if (libero === "uno") {
       // FET accetta questo vincolo solo come obbligatorio.
       tempo.push(vincolo("ConstraintTeacherMaxDaysPerWeek", PESO_OBBLIGATORIO,
         [tag("Teacher_Name", d.nome), tag("Max_Days_Per_Week", imp.giorni.length - 1)]));

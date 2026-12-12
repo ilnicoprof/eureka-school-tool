@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import {
   datiVuoti, datiEsempio, normalizzaDati, slotDelGiorno, leggiDivisione, divisioneAutomatica,
-  divisioneDi, giorniUtili, oreDiClasse, oreDiDocente, postiClasse, postiDocente, rinomina, elimina,
+  divisioneDi, giorniUtili, conGiornoLibero, giornoLiberoDi, oreDiClasse, oreDiDocente, postiClasse, postiDocente, rinomina, elimina,
   aggiungiNomi, aggiungiCattedra, controlla, generaFet, attivita, nomeFileFet, riepilogo,
 } from "../../web/orario/logica.js";
 
@@ -52,13 +52,17 @@ test("la divisione automatica conta i giorni in cui il docente c'è davvero", ()
   aggiungiCattedra(dati, { materia: "Italiano", docenti: ["M. R."], classi: ["1A"], ore: 6 });
   const l = dati.lezioni[0];
   assert.deepEqual(divisioneDi(l, dati), [2, 1, 1, 1, 1]);
-  dati.docenti[0].giornoLibero = "uno";
-  assert.equal(giorniUtili(dati, l), 4);
-  assert.deepEqual(divisioneDi(l, dati), [2, 2, 1, 1]);
   // Uno spezzone presente solo due giorni.
-  dati.docenti[0].giornoLibero = "";
   dati.docenti[0].chiuse = ["mer", "gio", "ven"].flatMap((g) => slotDelGiorno(g, 6));
+  assert.equal(giorniUtili(dati, l), 2);
   assert.deepEqual(divisioneDi(l, dati), [3, 3]);
+  // Con il sabato e un giorno libero qualsiasi: 5 giorni su 6.
+  dati.docenti[0].chiuse = [];
+  dati.impostazioni.giorni = ["lun", "mar", "mer", "gio", "ven", "sab"];
+  assert.deepEqual(divisioneDi(l, dati), [1, 1, 1, 1, 1, 1]);
+  dati.docenti[0].giornoLibero = "uno";
+  assert.equal(giorniUtili(dati, l), 5);
+  assert.deepEqual(divisioneDi(l, dati), [2, 1, 1, 1, 1]);
   // Una divisione scritta a mano vince sempre.
   l.divisione = "2+2+2";
   assert.deepEqual(divisioneDi(l, dati), [2, 2, 2]);
@@ -130,12 +134,14 @@ test("ore disponibili: caselle chiuse, giorno libero e tetto giornaliero", () =>
   const d = { nome: "X. Y.", giornoLibero: "", chiuse: [] };
   assert.deepEqual(postiDocente(dati, d), { ore: 30, conTetto: 25, giorni: 5 });
   d.giornoLibero = "mer";
-  assert.equal(postiDocente(dati, d).ore, 24);
+  assert.equal(postiDocente(dati, d).ore, 30, "con la settimana corta il giorno libero non conta");
+  dati.impostazioni.giorni = ["lun", "mar", "mer", "gio", "ven", "sab"];
+  assert.deepEqual(postiDocente(dati, d), { ore: 30, conTetto: 25, giorni: 5 });
   d.giornoLibero = "uno";
   d.chiuse = slotDelGiorno("lun", 6).slice(0, 4);
   // Lunedì 2 ore, gli altri giorni 6: il giorno libero qualsiasi toglie un giorno pieno
-  // (il caso più favorevole), non il lunedì già corto. Con il tetto: 2 + 5 + 5 + 5.
-  assert.deepEqual(postiDocente(dati, d), { ore: 20, conTetto: 17, giorni: 4 });
+  // (il caso più favorevole), non il lunedì già corto. Con il tetto: 2 + 5 + 5 + 5 + 5.
+  assert.deepEqual(postiDocente(dati, d), { ore: 26, conTetto: 22, giorni: 5 });
 });
 
 test("la scuola d'esempio passa i controlli", () => {
@@ -218,9 +224,25 @@ test("le attività: divise, con il gruppo, più docenti o più classi", () => {
   assert.deepEqual(attivita(dati).map((g) => g.ids), [[1, 2], [3, 4], [5, 6], [7, 8], [9]]);
 });
 
+test("il giorno libero c'è solo con la settimana lunga", () => {
+  const dati = piccola();
+  dati.docenti[0].giornoLibero = "mar";
+  dati.docenti[1].giornoLibero = "uno";
+  assert.equal(conGiornoLibero(dati.impostazioni), false);
+  assert.equal(giornoLiberoDi(dati, dati.docenti[0]), "");
+  const fet = generaFet(dati);
+  assert.equal(blocchi(fet, "ConstraintTeacherNotAvailableTimes").length, 0);
+  assert.equal(blocchi(fet, "ConstraintTeacherMaxDaysPerWeek").length, 0);
+  // Resta salvato: se la scuola passa al sabato, torna a valere.
+  dati.impostazioni.giorni = ["lun", "mar", "mer", "gio", "ven", "sab"];
+  assert.equal(giornoLiberoDi(dati, dati.docenti[0]), "mar");
+  assert.equal(giornoLiberoDi(dati, dati.docenti[1]), "uno");
+});
+
 test("i vincoli: classi senza buche, docenti, giorno libero, giorni diversi", () => {
   const dati = piccola();
-  dati.classi[1].chiuse = ["mar-2", "gio-1"];
+  dati.impostazioni.giorni = ["lun", "mar", "mer", "gio", "ven", "sab"];
+  dati.classi[1].chiuse = ["mar-2", "mar-3"];
   dati.docenti[0].giornoLibero = "mar";
   dati.docenti[1].giornoLibero = "uno";
   dati.docenti[1].chiuse = ["lun-1"];
@@ -231,7 +253,7 @@ test("i vincoli: classi senza buche, docenti, giorno libero, giorni diversi", ()
   const classe = blocchi(fet, "ConstraintStudentsSetNotAvailableTimes");
   assert.equal(classe.length, 1);
   assert.match(classe[0], /<Students>2A<\/Students>\n\t<Number_of_Not_Available_Times>1<\/Number_of_Not_Available_Times>/,
-    "il giovedì non è giorno di scuola: la casella non si scrive");
+    "la terza ora non c'è: la casella non si scrive");
   assert.match(classe[0], /<Day>Martedì<\/Day>\n\t\t<Hour>2ª<\/Hour>/);
   const docenti = blocchi(fet, "ConstraintTeacherNotAvailableTimes");
   assert.match(docenti[0], /<Teacher>M\. R\.<\/Teacher>\n\t<Number_of_Not_Available_Times>2<\/Number_of_Not_Available_Times>/,
@@ -239,7 +261,7 @@ test("i vincoli: classi senza buche, docenti, giorno libero, giorni diversi", ()
   assert.match(docenti[1], /<Teacher>L\. B\.<\/Teacher>\n\t<Number_of_Not_Available_Times>1</);
   const giorni = blocchi(fet, "ConstraintTeacherMaxDaysPerWeek");
   assert.equal(giorni.length, 1);
-  assert.match(giorni[0], /<Weight_Percentage>100<\/Weight_Percentage>\n\t<Teacher_Name>L\. B\.<\/Teacher_Name>\n\t<Max_Days_Per_Week>1</);
+  assert.match(giorni[0], /<Weight_Percentage>100<\/Weight_Percentage>\n\t<Teacher_Name>L\. B\.<\/Teacher_Name>\n\t<Max_Days_Per_Week>5</);
   assert.match(blocchi(fet, "ConstraintTeachersMaxGapsPerWeek")[0], /<Max_Gaps>3</);
   assert.match(blocchi(fet, "ConstraintTeachersMaxHoursDaily")[0], /<Weight_Percentage>100<\/Weight_Percentage>\n\t<Maximum_Hours_Daily>5</);
   const minimi = blocchi(fet, "ConstraintMinDaysBetweenActivities");
@@ -290,5 +312,5 @@ test("nome del file e riepilogo", () => {
   assert.equal(nomeFileFet(dati), "i-c-citta-2026-27.fet");
   dati.impostazioni.scuola = "";
   assert.equal(nomeFileFet(dati), "orario.fet");
-  assert.deepEqual(riepilogo(dati), { classi: 3, docenti: 12, lezioni: 33, ore: 90, attivita: 76 });
+  assert.deepEqual(riepilogo(dati), { classi: 3, docenti: 12, lezioni: 33, ore: 90, attivita: 81 });
 });

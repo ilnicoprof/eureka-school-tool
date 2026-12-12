@@ -4,7 +4,7 @@
 import {
   GIORNI, NOMI_GIORNI, MAX_ORE, MATERIE,
   datiVuoti, datiEsempio, normalizzaDati, slot, slotDelGiorno, nomeOra, chiuseValide,
-  divisioneDi, formattaDivisione, oreDiClasse, oreDiDocente, postiClasse, postiDocente,
+  divisioneDi, formattaDivisione, conGiornoLibero, giornoLiberoDi, oreDiClasse, oreDiDocente, postiClasse, postiDocente,
   rinomina, elimina, aggiungiNomi, aggiungiCattedra, controlla, generaFet, nomeFileFet, riepilogo,
 } from "./logica.js?v=__VERSIONE__";
 
@@ -124,7 +124,9 @@ function disegnaRiepilogo() {
   el.innerHTML = `
     <div class="numeri">
       <div>Classi<span>${r.classi}</span>${ore(dati.classi.reduce((s, c) => s + oreDiClasse(dati, c.nome), 0))} di lezione</div>
-      <div>Docenti<span>${r.docenti}</span>${dati.docenti.filter((d) => d.giornoLibero).length} con giorno libero</div>
+      <div>Docenti<span>${r.docenti}</span>${conGiornoLibero(imp())
+        ? `${dati.docenti.filter((d) => giornoLiberoDi(dati, d)).length} con giorno libero`
+        : `${dati.docenti.filter((d) => chiuseValide(imp(), d.chiuse).length).length} con indisponibilità`}</div>
       <div>Lezioni<span>${r.lezioni}</span>${r.attivita} da collocare</div>
       <div>${errori.length ? "Da sistemare" : "Pronto per FET"}<span>${errori.length ? errori.length : "✓"}</span>
         ${errori.length ? `<button type="button" class="link" data-azione="scheda" data-scheda="esporta">vedi i problemi</button>`
@@ -152,6 +154,8 @@ function disegnaScuola() {
         <label class="campo">Ore al giorno (le più lunghe: per il tempo prolungato conta anche il pomeriggio)
           <input type="number" min="1" max="${MAX_ORE}" data-cambia="ore" value="${i.ore}">
         </label>
+        <p class="nota">Con la <b>settimana corta</b> (cinque giorni) i docenti non hanno un giorno
+          libero; con il sabato, nella scheda <b>Docenti</b> compare la scelta del giorno libero.</p>
         <p class="nota">Se una classe ha meno ore in certi giorni (per esempio esce alla 5ª il venerdì,
           o non ha il pomeriggio), lo indichi nella scheda <b>Classi</b>.</p>
       </div>
@@ -219,6 +223,7 @@ function aggiungiNomiHtml(tipo, esempio, spiegazione) {
 
 function disegnaDocenti() {
   const giorni = imp().giorni;
+  const settimanaLunga = conGiornoLibero(imp());
   const righe = dati.docenti.map((d, i) => {
     const chiave = `docenti-${i}`;
     const chiuse = chiuseValide(imp(), d.chiuse).length;
@@ -227,14 +232,14 @@ function disegnaDocenti() {
     return `<tr>
       <td><input type="text" class="nome" data-cambia="nome" data-tipo="docenti" data-i="${i}" value="${esc(d.nome)}" maxlength="40" aria-label="Nome del docente"></td>
       <td>${contoOre(oreDiDocente(dati, d.nome), posti.ore)}</td>
-      <td><select data-cambia="giorno-libero" data-i="${i}" aria-label="Giorno libero di ${esc(d.nome)}">
-        ${scelte.map(([v, t]) => `<option value="${v}" ${d.giornoLibero === v ? "selected" : ""}>${t}</option>`).join("")}
-      </select></td>
+      ${settimanaLunga ? `<td><select data-cambia="giorno-libero" data-i="${i}" aria-label="Giorno libero di ${esc(d.nome)}">
+        ${scelte.map(([v, t]) => `<option value="${v}" ${giornoLiberoDi(dati, d) === v ? "selected" : ""}>${t}</option>`).join("")}
+      </select></td>` : ""}
       <td><details data-chiave="${chiave}" ${aperte.has(chiave) ? "open" : ""}>
         <summary>${chiuse ? `${ore(chiuse)} non disponibile` : "sempre disponibile"}</summary>
         <p class="nota">Premi le ore in cui il docente <b>non può</b> fare lezione (✕): altra scuola,
           spezzone, permessi per allattamento o studio.</p>
-        ${griglia("docenti", i, d.chiuse, { libero: GIORNI.includes(d.giornoLibero) ? d.giornoLibero : "" })}
+        ${griglia("docenti", i, d.chiuse, { libero: GIORNI.includes(giornoLiberoDi(dati, d)) ? giornoLiberoDi(dati, d) : "" })}
       </details></td>
       <td><button type="button" class="icona" data-azione="elimina" data-tipo="docenti" data-i="${i}" aria-label="Elimina ${esc(d.nome)}">✕</button></td>
     </tr>`;
@@ -246,11 +251,14 @@ function disegnaDocenti() {
       ${dati.docenti.length ? `
         <div class="tabella-scorre"><table class="elenco">
           <thead><tr><th>Docente</th><th title="Ore di lezione assegnate / ore in cui può insegnare">Ore</th>
-            <th>Giorno libero</th><th>Disponibilità</th><th></th></tr></thead>
+            ${settimanaLunga ? "<th>Giorno libero</th>" : ""}<th>Disponibilità</th><th></th></tr></thead>
           <tbody>${righe}</tbody>
         </table></div>
-        <p class="nota"><b>Giorno libero «uno qualsiasi»</b>: lo sceglie FET, quello che rende l'orario
-          migliore. <b>Un giorno preciso</b>: quel giorno il docente non c'è, senza eccezioni.</p>` : ""}
+        ${settimanaLunga
+          ? `<p class="nota"><b>Giorno libero «uno qualsiasi»</b>: lo sceglie FET, quello che rende l'orario
+            migliore. <b>Un giorno preciso</b>: quel giorno il docente non c'è, senza eccezioni.</p>`
+          : `<p class="nota">Con la settimana corta non c'è giorno libero. Se un docente manca un giorno
+            intero (spezzone, part-time), apri la sua disponibilità e premi il nome del giorno.</p>`}` : ""}
     </div>`;
 }
 
@@ -369,7 +377,7 @@ function disegnaRegole() {
       </div>
       <details class="perche">
         <summary>Perché solo l'ultima regola può essere «se possibile»?</summary>
-        <p>FET accetta le ore buche dei docenti, il giorno libero e le indisponibilità solo come regole
+        <p>FET accetta le ore buche dei docenti e le indisponibilità (giorno libero compreso) solo come regole
           da rispettare sempre, e sconsiglia di rendere morbido il massimo di ore al giorno. La pagina
           non offre scelte che FET poi rifiuterebbe.</p>
       </details>

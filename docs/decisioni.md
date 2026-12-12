@@ -366,6 +366,16 @@ presenti da molte versioni.
 - Giorno libero preciso: un giorno intero di indisponibilità. Giorno libero
   qualsiasi: «massimo giorni a settimana» = giorni di scuola − 1.
 
+## Orario: il giorno libero solo con il sabato
+
+Nelle medie la settimana è quasi sempre corta (cinque giorni) e i docenti non
+hanno un giorno libero: proporlo confondeva. La scelta compare solo se la scuola
+fa lezione sei giorni; con cinque la colonna sparisce e la logica ignora un giorno
+libero eventualmente salvato prima (resta nei dati, e torna a valere se si
+aggiunge il sabato). Chi manca un giorno intero per altri motivi (spezzone,
+part-time) lo segna tra le indisponibilità, con un clic sul nome del giorno.
+La prova con `fet-cl` gira su entrambe le settimane.
+
 ## Orario: quali regole possono essere «se possibile»
 
 In FET ogni vincolo ha un peso (100 = obbligatorio). Provando con `fet-cl` è

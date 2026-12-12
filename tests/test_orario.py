@@ -20,9 +20,19 @@ from pathlib import Path
 RADICE = Path(__file__).parent.parent
 CARTELLA = Path(__file__).parent / "orario"
 
+# La scuola d'esempio (settimana corta) e una variante con il sabato: 6 giorni
+# da 5 ore, un docente con il giorno libero qualsiasi e uno con il mercoledì libero.
 GENERA = """
 import { datiEsempio, generaFet } from "./web/orario/logica.js";
-process.stdout.write(generaFet(datiEsempio()));
+const dati = datiEsempio();
+if (process.argv[1] === "sabato") {
+  dati.impostazioni.giorni = ["lun", "mar", "mer", "gio", "ven", "sab"];
+  dati.impostazioni.ore = 5;
+  dati.docenti.find((d) => d.nome === "M. R.").giornoLibero = "uno";
+  dati.docenti.find((d) => d.nome === "G. C.").giornoLibero = "mer";
+  dati.docenti.find((d) => d.nome === "C. N.").chiuse.push("sab-1", "sab-2", "sab-3", "sab-4", "sab-5");
+}
+process.stdout.write(generaFet(dati));
 """
 
 
@@ -152,10 +162,21 @@ def controlla_orario(testo_fet, testo_risultato):
 @unittest.skipUnless(shutil.which("node") and shutil.which("fet-cl"), "Node o fet-cl non installati")
 class TestOrarioConFet(unittest.TestCase):
     def test_fet_rispetta_i_vincoli_della_scuola_di_esempio(self):
+        errori = self.prova_con_fet("settimana corta")
+        self.assertEqual(errori, [], "\n".join(errori))
+
+    def test_fet_rispetta_il_giorno_libero_con_il_sabato(self):
+        errori = self.prova_con_fet("sabato")
+        self.assertEqual(errori, [], "\n".join(errori))
+
+    def prova_con_fet(self, variante):
         fet = subprocess.run(
-            ["node", "--input-type=module", "-e", GENERA],
+            ["node", "--input-type=module", "-e", GENERA, variante],
             capture_output=True, text=True, timeout=60, cwd=RADICE, check=True,
         ).stdout
+        if variante == "sabato":
+            self.assertIn("<ConstraintTeacherMaxDaysPerWeek>", fet)
+            self.assertIn("<Name>Sabato</Name>", fet)
         with tempfile.TemporaryDirectory() as cartella:
             cartella = Path(cartella)
             (cartella / "esempio.fet").write_text(fet, encoding="utf-8")
@@ -169,8 +190,7 @@ class TestOrarioConFet(unittest.TestCase):
             self.assertIn("Added 3 students years", log)
             self.assertNotIn("warning", log.lower(), log)
             risultato = next((cartella / "risultato" / "timetables").rglob("*_activities.xml"))
-            errori = controlla_orario(fet, risultato.read_text(encoding="utf-8-sig"))
-        self.assertEqual(errori, [], "\n".join(errori))
+            return controlla_orario(fet, risultato.read_text(encoding="utf-8-sig"))
 
     def test_il_controllo_si_accorge_delle_violazioni(self):
         # Un orario sbagliato apposta: il controllo deve trovarlo.
