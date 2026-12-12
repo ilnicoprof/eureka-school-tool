@@ -409,7 +409,16 @@ e dà errore se i conti non tornano. Spesso chi fa la mensa e in quale giorno è
 già deciso: per questo una cattedra «Mensa» può avere i suoi giorni stabiliti, e
 per FET quell'ora ha un solo orario d'inizio possibile; la pagina controlla che
 sia un rientro, che il docente ci sia e che nello stesso giorno non ci siano due
-mense per la stessa classe. Chi non conta la mensa tra le ore toglie la
+mense per la stessa classe.
+
+Non tutte le mense stanno nelle 18 ore di un docente: alcune si coprono dopo con
+le ore residue da recuperare, e chi le farà non si sa quando si scrive l'orario.
+Toglierle del tutto non funziona: quell'ora resterebbe libera e FET ci metterebbe
+un'altra lezione. Per questo la cattedra «Mensa» può non avere docente: l'ora
+resta della classe, alla prima ora del pomeriggio, ma non occupa nessun docente
+e non è segnalata come dimenticanza. Solo la mensa può restare senza docente.
+
+Chi non conta la mensa tra le ore toglie la
 spunta e il pomeriggio comincia dopo, senza ora di mensa.
 
 ## Orario: solo gli spazi condivisi

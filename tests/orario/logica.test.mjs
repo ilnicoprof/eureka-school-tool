@@ -12,7 +12,7 @@ import {
   aggiungiNomi, aggiungiCattedra, controlla, generaFet, attivita, nomeFileFet, riepilogo,
   oreDiSpazio, postiSpazio, auleDi, settimanaLunga, SETTIMANA_CORTA,
   oreGiorno, pomeriggiChiusi, chiuseClasse, cambiaRientriScuola, cambiaTempo, aTempoProlungato,
-  diMensa, giorniOreMensa,
+  diMensa, giorniOreMensa, mensaDaCoprire,
 } from "../../web/orario/logica.js";
 
 // Una scuola minima: due classi da 4 ore (2 giorni × 2 ore), due docenti.
@@ -523,4 +523,22 @@ test("mensa: chi la fa in un giorno già stabilito", () => {
   assert.ok(errori().includes("Mensa in 3A: L. B. non è disponibile lunedì all'ora di mensa."));
   lb.giorni = ["lun", "mer"];
   assert.ok(errori().includes("Mensa in 3A: 2 giorni scelti ma 1 ora di mensa."));
+});
+
+test("mensa: senza docente, da coprire dopo con i residui", () => {
+  const dati = conProlungato();
+  cambiaTempo(dati, dati.classi[2], true);
+  aggiungiCattedra(dati, { materia: "Mensa", docenti: ["A. V."], classi: ["3A"], ore: 1, giorni: ["lun"] });
+  aggiungiCattedra(dati, { materia: "Mensa", docenti: [], classi: ["3A"], ore: 1 });
+  const vuota = dati.lezioni.at(-1);
+  assert.ok(mensaDaCoprire(dati, vuota));
+  const { errori, avvisi } = controlla(dati);
+  assert.ok(!errori.some((e) => /mensa|Mensa/.test(e)), errori);
+  assert.ok(!avvisi.some((a) => a.includes("non ha un docente")), "non è una dimenticanza");
+  // Nel file per FET l'ora c'è, senza docente: la classe resta occupata.
+  const attivita = blocchi(generaFet(dati), "Activity").filter((a) => a.includes("<Subject>Mensa</Subject>"));
+  assert.equal(attivita.length, 2);
+  assert.doesNotMatch(attivita[1], /<Teacher>/);
+  // Le altre materie, invece, un docente lo vogliono.
+  assert.throws(() => aggiungiCattedra(dati, { materia: "Arte", docenti: [], classi: ["3A"], ore: 1 }), /almeno un docente/);
 });

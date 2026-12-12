@@ -3,13 +3,15 @@
 
 import {
   GIORNI, NOMI_GIORNI, MAX_ORE, MAX_POSTI, MAX_POMERIGGIO, oreGiorno, diPomeriggio, pomeriggiChiusi,
-  aTempoProlungato, cambiaRientriScuola, cambiaTempo, conMensa, oraMensa, MATERIA_MENSA, diMensa, giorniMensa, MATERIE, SETTIMANA_CORTA, SETTIMANA_LUNGA, settimanaLunga,
+  aTempoProlungato, cambiaRientriScuola, cambiaTempo, conMensa, oraMensa, MATERIA_MENSA, diMensa, giorniMensa, mensaDaCoprire, MATERIE, SETTIMANA_CORTA, SETTIMANA_LUNGA, settimanaLunga,
   datiVuoti, datiEsempio, normalizzaDati, slot, slotDelGiorno, nomeOra, chiuseValide,
   divisioneDi, formattaDivisione, conGiornoLibero, giornoLiberoDi, oreDiSpazio, postiSpazio, oreDiClasse, oreDiDocente, postiClasse, postiDocente,
   rinomina, elimina, aggiungiNomi, aggiungiCattedra, controlla, generaFet, nomeFileFet, riepilogo,
 } from "./logica.js?v=__VERSIONE__";
 
 const CHIAVE = "eureka-orario";
+// Nel modulo delle cattedre: una mensa senza docente, da coprire dopo.
+const DA_COPRIRE = "-";
 
 let dati = carica();
 let schedaAttiva = "scuola";
@@ -268,7 +270,8 @@ function disegnaScuola() {
           <p class="nota">${i.mensa
             ? `La mensa è un'ora come le altre: nella scheda <b>Cattedre</b> si aggiunge, per ogni classe a prolungato,
               la materia «${MATERIA_MENSA}» con il docente che sorveglia, un'ora per ogni rientro. FET la mette
-              sempre alla ${nomeOra(oraMensa(i))} dei giorni di rientro.`
+              sempre alla ${nomeOra(oraMensa(i))} dei giorni di rientro. Una mensa che si assegnerà dopo, per
+              esempio a chi ha ore residue, si aggiunge con il docente «nessuno: mensa da coprire».`
             : "La mensa non è contata tra le ore: il pomeriggio comincia dopo."}</p>
         </div>` : ""}
         <label class="campo">Nome della scuola (facoltativo, compare nell'orario stampato da FET)
@@ -453,7 +456,9 @@ function disegnaCattedre() {
   const righe = lezioni.map(({ l, i }) => {
     const parti = divisioneDi(l, dati);
     return `<tr>
-      <td>${l.docenti.length ? l.docenti.map(esc).join(" <span class='piu'>+</span> ") : "<span class='mancante'>nessun docente</span>"}</td>
+      <td>${l.docenti.length ? l.docenti.map(esc).join(" <span class='piu'>+</span> ")
+        : mensaDaCoprire(dati, l) ? "<span class='etichetta' title='Si assegna dopo, per esempio con le ore residue'>da coprire</span>"
+        : "<span class='mancante'>nessun docente</span>"}</td>
       <td>${esc(l.materia)}</td>
       <td>${l.classi.map(esc).join(" + ")}${l.classi.length > 1 ? " <span class='etichetta'>insieme</span>" : ""}</td>
       <td><input type="number" class="numero" min="1" max="40" data-cambia="ore-lezione" data-i="${i}" value="${l.ore}" aria-label="Ore a settimana"></td>
@@ -477,7 +482,8 @@ function disegnaCattedre() {
       <form data-form="cattedra" class="cattedra">
         <div class="campi">
           <label class="campo">Docente
-            <select name="docente" required>${opzioniDocenti(modulo.docente, "scegli…")}</select></label>
+            <select name="docente" required>${opzioniDocenti(modulo.docente, "scegli…")}${conMensa(imp())
+              ? `<option value="${DA_COPRIRE}" ${modulo.docente === DA_COPRIRE ? "selected" : ""}>nessuno: mensa da coprire</option>` : ""}</select></label>
           <label class="campo">Materia
             <input type="text" name="materia" list="materie" value="${esc(modulo.materia)}" maxlength="40" required></label>
           <label class="campo stretto">Ore a settimana
@@ -816,7 +822,7 @@ document.addEventListener("submit", (ev) => {
       divisione: f.get("divisione"), compresenza: f.get("compresenza"), insieme: f.get("insieme") === "on",
       spazio: f.get("spazio") || "",
     });
-    const docenti = [modulo.docente, modulo.compresenza].filter(Boolean);
+    const docenti = [modulo.docente, modulo.compresenza].filter((d) => d && d !== DA_COPRIRE);
     try {
       aggiungiCattedra(dati, { ...modulo, docenti });
     } catch (e) {

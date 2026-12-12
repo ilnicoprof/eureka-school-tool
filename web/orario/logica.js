@@ -199,6 +199,10 @@ export function giorniMensa(dati, lezione) {
   return dati.impostazioni.giorni.filter((g) => classi.every((c) => c.rientri.includes(g)));
 }
 
+// Una mensa senza docente nell'orario: la classe c'è, la sorveglianza si assegna
+// dopo (per esempio a chi ha ore residue da recuperare).
+export const mensaDaCoprire = (dati, lezione) => diMensa(dati, lezione) && !lezione.docenti.length;
+
 // Il giorno di ciascuna ora di mensa: quelli già stabiliti (lezione.giorni) per le
 // prime ore, tutti i rientri possibili per le altre, che sceglie FET.
 export function giorniOreMensa(dati, lezione) {
@@ -430,7 +434,8 @@ export function aggiungiCattedra(dati, { materia, docenti, classi, ore, division
   ore = intero(ore, 1, 40, 0);
   divisione = testo(divisione, 30);
   if (!materia) throw new Error("Scrivi la materia.");
-  if (!docenti.length) throw new Error("Scegli almeno un docente.");
+  // Solo la mensa può restare senza docente: la coprirà chi ha ore da recuperare.
+  if (!docenti.length && !diMensa(dati, { materia, classi })) throw new Error("Scegli almeno un docente.");
   if (!classi.length) throw new Error("Scegli almeno una classe.");
   if (!ore) throw new Error("Le ore a settimana devono essere un numero da 1 a 40.");
   if (divisione) {
@@ -479,7 +484,7 @@ export function controlla(dati) {
     for (const c of l.classi) if (!nomiClassi.has(c)) errori.push(`${chi}: la classe ${c} non è nell'elenco.`);
     for (const d of l.docenti) if (!nomiDocenti.has(d)) errori.push(`${chi}: ${d} non è tra i docenti.`);
     if (l.spazio && !nomiSpazi.has(l.spazio)) errori.push(`${chi}: lo spazio ${l.spazio} non è nell'elenco.`);
-    if (!l.docenti.length) avvisi.push(`${chi} non ha un docente: FET la colloca lo stesso, ma nessuno la copre.`);
+    if (!l.docenti.length && !diMensa(dati, l)) avvisi.push(`${chi} non ha un docente: FET la colloca lo stesso, ma nessuno la copre.`);
     const parti = divisioneDi(l, dati);
     if (!parti) { errori.push(`${chi}: la divisione «${l.divisione}» non si capisce.`); return; }
     const somma = parti.reduce((a, b) => a + b, 0);

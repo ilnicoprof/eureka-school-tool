@@ -71,6 +71,10 @@ che cosa sa gestire e che cosa serve. Poi le schede numerate, in ordine.
    Se le mense sono già stabilite, nella tabella delle lezioni, al posto della
    divisione, si sceglie il giorno di ciascuna (per esempio A. V. il lunedì, L. B.
    il mercoledì): FET la lascia lì. Senza giorno, lo sceglie FET tra i rientri.
+   Una mensa che non rientra nelle 18 ore di nessuno, e che si darà dopo a chi
+   ha ore residue da recuperare, si aggiunge con il docente **nessuno: mensa da
+   coprire**: nell'orario la classe ha la mensa, ma senza docente (in tabella,
+   «da coprire»). Anche questa può avere il suo giorno stabilito.
 
    La **divisione** dice come spezzare le ore nella settimana: «2+2+1+1» sono due
    lezioni da due ore e due da un'ora; «2» per Arte è un blocco unico di due ore.
