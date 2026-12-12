@@ -122,3 +122,38 @@ ul.controlli.errori li { font-weight: 700; }
   table.elenco > tbody > tr > td:last-child { position: absolute; top: .5rem; right: 0; }
   table.elenco input.nome { max-width: calc(100% - 3rem); }
 }
+
+/* «works with FET» sotto il titolo */
+.titolo .con-fet { margin: .15rem 0 0 .1rem; font-size: 1.05rem; color: var(--tenue); letter-spacing: .02em; }
+.titolo .con-fet em { font-style: italic; font-weight: 700; }
+
+/* Introduzione */
+.intro-apertura { padding: 26px 28px; }
+.intro-apertura h2 { font-size: clamp(1.5rem, 3.6vw, 2.1rem); max-width: 30ch; margin-bottom: .8rem; }
+.intro-apertura p { max-width: 75ch; }
+.intro-apertura .nota-mano { font-size: 1.3rem; margin: 0 0 .3rem; }
+.titoletto-intro { margin: 1.6rem 0 .8rem; }
+ol.tre-passi {
+  list-style: none; padding: 0; margin: 0 0 22px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 16px;
+}
+.tre-passi li {
+  position: relative; border: 2px solid var(--inchiostro); border-radius: 4px 4px 18px 4px;
+  padding: 1rem 1.1rem 2.4rem; box-shadow: var(--ombra);
+}
+.tre-passi li.giallo { background: var(--giallo); color: var(--giallo-testo); transform: rotate(-.8deg); }
+.tre-passi li.azzurro { background: var(--azzurro); color: var(--azzurro-testo); transform: rotate(.6deg); }
+.tre-passi li.verde { background: var(--verde); color: var(--verde-testo); transform: rotate(-.5deg); }
+.tre-passi h3 { margin: .2rem 0 .4rem; color: inherit; }
+.tre-passi p { margin: 0; }
+.numero-passo {
+  display: inline-flex; align-items: center; justify-content: center; width: 2.1rem; height: 2.1rem;
+  font-family: var(--f-titoli); font-weight: 800; font-size: 1.2rem;
+  background: var(--biglietto); color: var(--inchiostro); border: 2px solid var(--inchiostro); border-radius: 50%;
+}
+.tre-passi .dove {
+  position: absolute; right: .9rem; bottom: .6rem; font-family: var(--f-mano); font-size: 1.1rem; opacity: .85;
+}
+ul.punti-intro { padding-left: 1.2rem; margin: .3rem 0 1rem; }
+ul.punti-intro li { margin: .4rem 0; }
+@media (prefers-reduced-motion: reduce) { .tre-passi li { transform: none !important; } }

@@ -14,7 +14,7 @@ propria copia e la configura con l'indirizzo del proprio sito.
 | **Circolari** | avvisa su Telegram e/o WhatsApp quando il sito pubblica una nuova circolare (feriali ogni ora 7-21, weekend alle 12 e alle 20) | pronta |
 | **Sostituzioni** | pagina web che propone i sostituti a partire da orario, ore da recuperare e assenti; i dati restano nel browser ([guida](docs/sostituzioni.md)) | pronta (inserimento a mano; import da Excel in arrivo) |
 | **Residui** | pagina web per il singolo docente: dall'orario e dalla durata delle ore (es. 55 minuti) calcola i minuti da recuperare nella settimana e nell'anno, e tiene il conto dei recuperi; dall'orario di tutta la scuola, i residui di ogni docente ([guida](docs/residui.md)) | pronta |
-| **Orario** | pagina web per chi fa l'orario: classi, docenti, cattedre, indisponibilità, compresenze, palestre e laboratori condivisi e regole scritte con le parole della scuola; controlla i conti e prepara il file per [FET](https://lalescu.ro/liviu/fet/), che calcola l'orario ([guida](docs/orario.md)) | prima versione (solo verso FET) |
+| **Eureka! Orario** *(works with FET)* | pagina web per chi fa l'orario: classi, docenti, cattedre, indisponibilità, compresenze, palestre e laboratori condivisi e regole scritte con le parole della scuola; controlla i conti e prepara il file per [FET](https://lalescu.ro/liviu/fet/), che calcola l'orario ([guida](docs/orario.md)) | prima versione (solo verso FET) |
 
 ## Iniziare in 5 passi
 

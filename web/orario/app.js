@@ -136,6 +136,83 @@ function disegnaRiepilogo() {
 }
 
 // ---------------------------------------------------------------------------
+// Introduzione: che cos'è e come funziona, la prima pagina al primo avvio
+
+function disegnaIntro() {
+  const iniziato = !vuoto();
+  $("#intro").innerHTML = `
+    <div class="intro-apertura pannello">
+      <p class="nota-mano">L'orario della scuola, scritto con le parole della scuola.</p>
+      <h2>Prepari i dati come li pensi tu. L'orario lo calcola FET.</h2>
+      <p>Fare l'orario vuol dire incastrare decine di docenti, classi e richieste: spezzoni, compresenze,
+        la palestra che il mercoledì non c'è. <b>FET</b> è un programma libero e gratuito, usato da
+        vent'anni in tante scuole italiane, che questi incastri li risolve molto bene; ma va istruito con
+        un linguaggio tutto suo. <b>Eureka! Orario</b> fa da interprete: tu scrivi classi, docenti e
+        cattedre come si dice a scuola, la pagina controlla che i conti tornino e prepara il file che
+        FET apre e calcola.</p>
+      <div class="azioni">
+        ${iniziato
+          ? `<button type="button" data-azione="scheda" data-scheda="cattedre">Riprendi da dove eri</button>`
+          : `<button type="button" data-azione="scheda" data-scheda="scuola">Inizia dalla scuola</button>`}
+        <button type="button" class="secondario" data-azione="esempio">Prova con una scuola di esempio</button>
+      </div>
+    </div>
+
+    <h2 class="titoletto-intro">Come funziona</h2>
+    <ol class="tre-passi">
+      <li class="giallo">
+        <span class="numero-passo">1</span>
+        <h3>Tu scrivi</h3>
+        <p>La settimana, le classi, i docenti con le loro indisponibilità, gli spazi condivisi,
+          le cattedre e qualche regola. Si incolla da un foglio di calcolo, si clicca sulle ore.</p>
+        <span class="dove">qui, nel browser</span>
+      </li>
+      <li class="azzurro">
+        <span class="numero-passo">2</span>
+        <h3>Eureka! Orario controlla</h3>
+        <p>Ore delle classi, ore dei docenti, spazi che non bastano, divisioni che non tornano:
+          te lo dice in italiano, con i nomi, prima di perdere tempo. Poi prepara il file per FET.</p>
+        <span class="dove">qui, nel browser</span>
+      </li>
+      <li class="verde">
+        <span class="numero-passo">3</span>
+        <h3>FET calcola</h3>
+        <p>Apri il file con FET e premi <i>Genera</i>: in pochi minuti hai l'orario per classe e per
+          docente, pronto da stampare. Se non ci riesce, ti dice quale regola non riesce a rispettare.</p>
+        <span class="dove">sul tuo computer</span>
+      </li>
+    </ol>
+
+    <div class="due-colonne">
+      <div class="pannello">
+        <h2>Che cosa sa gestire</h2>
+        <ul class="punti-intro">
+          <li><b>Settimana corta o lunga</b>, tempo normale e prolungato, uscite anticipate di singole classi.</li>
+          <li><b>Spezzoni e indisponibilità</b>: il docente che il giovedì è in un'altra scuola, chi entra alla seconda ora.</li>
+          <li><b>Compresenze</b>: sostegno, e Religione con Alternativa nella stessa ora.</li>
+          <li><b>Classi insieme</b>: classi aperte, laboratori, gruppi.</li>
+          <li><b>Palestre e laboratori condivisi</b>, anche per più classi alla volta o chiusi in certe ore.</li>
+          <li><b>Regole</b>: niente ore buche per le classi, ore buche e ore al giorno dei docenti, la stessa
+            materia in giorni diversi.</li>
+        </ul>
+      </div>
+      <div class="pannello">
+        <h2>Che cosa ti serve</h2>
+        <ul class="punti-intro">
+          <li><b>FET</b>, gratuito, per Windows, Mac e Linux: si scarica dal sito ufficiale e non serve installarlo.</li>
+          <li><b>I dati della scuola</b>: cattedre, disponibilità dei docenti, spazi. Il lavoro vero è raccoglierli;
+            inserirli è veloce.</li>
+        </ul>
+        <h2>I dati restano tuoi</h2>
+        <p>Tutto resta in questo browser: nessun server, nessun account. Per conservarli o passarli a un collega
+          scarichi un backup, dalla scheda <b>Scuola</b>.</p>
+        <h3>Che cosa non fa (ancora)</h3>
+        <p class="nota">Non rilegge l'orario calcolato da FET (per ora si stampa da FET) e non importa le cattedre da Excel.</p>
+      </div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------------------
 // 1 · Scuola
 
 function disegnaScuola() {
@@ -481,12 +558,14 @@ function mostraScheda(nome) {
 }
 
 const DISEGNA = {
-  scuola: disegnaScuola, classi: disegnaClassi, docenti: disegnaDocenti, spazi: disegnaSpazi,
+  intro: disegnaIntro, scuola: disegnaScuola, classi: disegnaClassi, docenti: disegnaDocenti, spazi: disegnaSpazi,
   cattedre: disegnaCattedre, regole: disegnaRegole, esporta: disegnaEsporta,
 };
 
 function disegna() {
   aggiornaStatoBackup();
+  // L'introduzione ha già i suoi pulsanti: il riepilogo lì è di troppo.
+  $("#riepilogo").hidden = schedaAttiva === "intro";
   disegnaRiepilogo();
   DISEGNA[schedaAttiva]();
 }
@@ -667,5 +746,5 @@ document.addEventListener("submit", (ev) => {
   disegna();
 });
 
-// Al primo avvio si parte dalla scuola; poi dalle cattedre, il lavoro più lungo.
-mostraScheda(vuoto() ? "scuola" : "cattedre");
+// Al primo avvio si parte dall'introduzione; poi dalle cattedre, il lavoro più lungo.
+mostraScheda(vuoto() ? "intro" : "cattedre");

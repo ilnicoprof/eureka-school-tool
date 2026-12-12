@@ -77,3 +77,6 @@ a.app:focus-visible { box-shadow: 7px 7px 0 var(--accento); }
   .titolo svg { width: 46px; height: 46px; }
   .app .vai { position: static; margin-top: .3rem; }
 }
+
+/* «works with FET» accanto alla domanda dell'orario */
+.app .con-fet { display: block; font-family: var(--f-testo); font-size: .85rem; font-weight: 700; color: var(--tenue); }

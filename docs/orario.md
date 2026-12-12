@@ -1,4 +1,4 @@
-# Orario
+# Eureka! Orario — *works with FET*
 
 Pagina web per chi prepara l'orario della scuola. Non calcola l'orario da sola:
 raccoglie i dati con le parole della scuola (classi, docenti, cattedre,
@@ -14,7 +14,9 @@ server. Per passare il lavoro a un collega o su un altro computer:
 
 ## Come si usa
 
-Le schede vanno in ordine.
+Al primo avvio la pagina si apre su **Che cos'è**, una presentazione breve: a cosa
+serve, come funziona in tre passi (tu scrivi, la pagina controlla, FET calcola),
+che cosa sa gestire e che cosa serve. Poi le schede numerate, in ordine.
 
 1. **Scuola**: per prima cosa la settimana, **corta** (da lunedì a venerdì, come
    in quasi tutte le medie) o **lunga** (anche il sabato); con la settimana corta
