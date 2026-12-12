@@ -43,7 +43,9 @@ if (process.argv[1] === "prolungato") {
   dati.lezioni.push(
     { materia: "Laboratorio scientifico", docenti: ["A. V."], classi: ["3A"], ore: 2, divisione: "2", spazio: "" },
     { materia: "Laboratorio di italiano", docenti: ["L. B."], classi: ["3A"], ore: 2, divisione: "2", spazio: "" },
-    { materia: "Mensa", docenti: ["A. V."], classi: ["3A"], ore: 2, divisione: "", spazio: "" },
+    // La mensa del lunedì è già stabilita (A. V.); quella del mercoledì la sceglie FET.
+    { materia: "Mensa", docenti: ["A. V."], classi: ["3A"], ore: 1, divisione: "", spazio: "", giorni: ["lun"] },
+    { materia: "Mensa", docenti: ["L. B."], classi: ["3A"], ore: 1, divisione: "", spazio: "" },
   );
 }
 process.stdout.write(generaFet(dati));

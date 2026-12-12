@@ -113,6 +113,7 @@ export function normalizzaDati(grezzi) {
     ore: intero(l?.ore, 1, 40, 1),
     divisione: testo(l?.divisione, 30),
     spazio: testo(l?.spazio, 40),
+    giorni: GIORNI.filter((g) => elenco(l?.giorni).includes(g)),
   })).filter((l) => l.materia && l.classi.length);
   const r = grezzi.regole || {};
   const regola = (nome, campi) => {
@@ -149,7 +150,7 @@ export function datiEsempio() {
     { nome: "Aula di informatica", posti: 1, chiuse: [] },
   ];
   const cattedra = (docente, materia, ore, classi = ["1A", "2A", "3A"], spazio = "") => classi
-    .map((classe) => ({ materia, docenti: [docente], classi: [classe], ore, divisione: "", spazio }));
+    .map((classe) => ({ materia, docenti: [docente], classi: [classe], ore, divisione: "", spazio, giorni: [] }));
   dati.lezioni = [
     ...cattedra("M. R.", "Italiano", 6, ["1A", "2A"]),
     ...cattedra("L. B.", "Italiano", 6, ["3A"]),
@@ -167,7 +168,7 @@ export function datiEsempio() {
   // Arte in blocco da 2 ore, Religione e Alternativa nella stessa ora.
   for (const l of dati.lezioni) if (l.materia === "Arte e immagine") l.divisione = "2";
   dati.lezioni.push(...["1A", "2A", "3A"].map((classe) => ({
-    materia: "Religione / Alternativa", docenti: ["R. P.", "D. S."], classi: [classe], ore: 1, divisione: "", spazio: "",
+    materia: "Religione / Alternativa", docenti: ["R. P.", "D. S."], classi: [classe], ore: 1, divisione: "", spazio: "", giorni: [],
   })));
   // In 3A una compresenza: Tecnologia con il docente di sostegno.
   dati.docenti.push({ nome: "B. M.", giornoLibero: "", chiuse: [] });
@@ -191,6 +192,19 @@ export const oraMensa = (imp) => imp.ore + 1;
 // Una lezione è di mensa se la scuola ha la mensa e la materia si chiama «Mensa».
 export const diMensa = (dati, lezione) => conMensa(dati.impostazioni)
   && lezione.materia.trim().toLowerCase() === MATERIA_MENSA.toLowerCase();
+
+// I giorni in cui può cadere un'ora di mensa: i rientri comuni a tutte le sue classi.
+export function giorniMensa(dati, lezione) {
+  const classi = lezione.classi.map((n) => dati.classi.find((c) => c.nome === n)).filter(Boolean);
+  return dati.impostazioni.giorni.filter((g) => classi.every((c) => c.rientri.includes(g)));
+}
+
+// Il giorno di ciascuna ora di mensa: quelli già stabiliti (lezione.giorni) per le
+// prime ore, tutti i rientri possibili per le altre, che sceglie FET.
+export function giorniOreMensa(dati, lezione) {
+  const fissi = (lezione.giorni || []).filter((g) => dati.impostazioni.giorni.includes(g));
+  return Array.from({ length: lezione.ore }, (_, k) => (k < fissi.length ? [fissi[k]] : giorniMensa(dati, lezione)));
+}
 
 // Caselle della settimana in cui la scuola fa lezione.
 export function slotSettimana(imp) {
@@ -407,7 +421,7 @@ export function aggiungiNomi(dati, tipo, t, opzioni = {}) {
 
 // Aggiunge una cattedra: una lezione per classe, oppure una sola lezione con
 // tutte le classi insieme (classi aperte, attività comuni).
-export function aggiungiCattedra(dati, { materia, docenti, classi, ore, divisione = "", insieme = false, spazio = "" }) {
+export function aggiungiCattedra(dati, { materia, docenti, classi, ore, divisione = "", insieme = false, spazio = "", giorni = [] }) {
   materia = testo(materia, 40);
   spazio = testo(spazio, 40);
   if (spazio && !dati.spazi.some((s) => s.nome === spazio)) throw new Error(`Lo spazio «${spazio}» non c'è.`);
@@ -427,9 +441,10 @@ export function aggiungiCattedra(dati, { materia, docenti, classi, ore, division
     }
     divisione = formattaDivisione(parti);
   }
+  giorni = GIORNI.filter((g) => elenco(giorni).includes(g));
   const nuove = insieme
-    ? [{ materia, docenti, classi, ore, divisione, spazio }]
-    : classi.map((c) => ({ materia, docenti: [...docenti], classi: [c], ore, divisione, spazio }));
+    ? [{ materia, docenti, classi, ore, divisione, spazio, giorni }]
+    : classi.map((c) => ({ materia, docenti: [...docenti], classi: [c], ore, divisione, spazio, giorni: [...giorni] }));
   dati.lezioni.push(...nuove);
   return nuove.length;
 }
@@ -475,6 +490,20 @@ export function controlla(dati) {
         const c = dati.classi.find((x) => x.nome === nome);
         if (c && !aTempoProlungato(dati, c)) errori.push(`${chi}: ${nome} è a tempo normale e non ha la mensa.`);
       }
+      // Le ore di mensa già stabilite: in un giorno di rientro, con il docente disponibile.
+      const fissi = (l.giorni || []).filter((g) => imp.giorni.includes(g));
+      if (fissi.length > l.ore) errori.push(`${chi}: ${fissi.length} giorni scelti ma ${l.ore} ${l.ore === 1 ? "ora" : "ore"} di mensa.`);
+      const possibili = giorniMensa(dati, l);
+      for (const g of fissi) {
+        if (!possibili.includes(g)) { errori.push(`${chi}: ${NOMI_GIORNI[g].toLowerCase()} non è un giorno di rientro.`); continue; }
+        const s = slot(g, oraMensa(imp));
+        for (const nome of l.docenti) {
+          const d = dati.docenti.find((x) => x.nome === nome);
+          if (d && (chiuseValide(imp, d.chiuse).includes(s) || giornoLiberoDi(dati, d) === g)) {
+            errori.push(`${chi}: ${nome} non è disponibile ${NOMI_GIORNI[g].toLowerCase()} all'ora di mensa.`);
+          }
+        }
+      }
       return;
     }
     const giorni = giorniUtili(dati, l);
@@ -501,6 +530,10 @@ export function controlla(dati) {
           + `«${MATERIA_MENSA}» con il docente che sorveglia, un'ora per ogni rientro.`);
       } else if (mensa > rientri) {
         errori.push(`${c.nome}: ${mensa} ore di mensa ma solo ${rientri} rientri: la mensa è una sola ora per rientro.`);
+      }
+      const fissati = dati.lezioni.filter((l) => diMensa(dati, l) && l.classi.includes(c.nome)).flatMap((l) => l.giorni || []);
+      for (const g of new Set(fissati.filter((g, k) => fissati.indexOf(g) !== k))) {
+        errori.push(`${c.nome}: due ore di mensa stabilite ${NOMI_GIORNI[g].toLowerCase()}.`);
       }
     }
     if (ore > posti) errori.push(`${c.nome}: ${ore} ore di lezione ma solo ${posti} ore di scuola nella settimana.`);
@@ -670,9 +703,9 @@ export function generaFet(dati) {
   // La mensa cade alla prima ora del pomeriggio, in un giorno di rientro delle sue classi.
   for (const { lezione: l, ids } of gruppi) {
     if (!diMensa(dati, l)) continue;
-    const classi = l.classi.map((n) => dati.classi.find((c) => c.nome === n)).filter(Boolean);
-    const giorni = imp.giorni.filter((g) => classi.every((c) => c.rientri.includes(g)));
-    for (const id of ids) {
+    const perOra = giorniOreMensa(dati, l);
+    for (const [k, id] of ids.entries()) {
+      const giorni = perOra[k];
       tempo.push(vincolo("ConstraintActivityPreferredStartingTimes", 100, [
         tag("Activity_Id", id), tag("Number_of_Preferred_Starting_Times", giorni.length),
         ...giorni.flatMap((g) => ["\t<Preferred_Starting_Time>", tag("Preferred_Starting_Day", NOMI_GIORNI[g], "\t\t"),

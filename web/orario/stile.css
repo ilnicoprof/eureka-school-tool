@@ -89,6 +89,7 @@ fieldset.settimana legend { width: 100%; }
 td.tempo select { padding: 5px 8px; }
 .rientri { display: flex; flex-wrap: wrap; gap: 4px; margin-top: .35rem; }
 .chip-giorno { position: relative; cursor: pointer; }
+.giorni-mensa small { display: block; color: var(--tenue); margin-top: .2rem; }
 .chip-giorno input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .chip-giorno span {
   display: inline-block; min-width: 2.6rem; text-align: center; font-size: .82rem; font-weight: 800;

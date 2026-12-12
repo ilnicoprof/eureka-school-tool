@@ -405,7 +405,11 @@ può cominciare solo alla prima ora del pomeriggio di un giorno di rientro delle
 sue classi (*ConstraintActivityPreferredStartingTimes*). Avere tante ore di mensa
 quanti sono i rientri basta a occupare tutte quelle caselle, dato che una classe
 non può stare in due lezioni nella stessa ora: per questo la pagina lo controlla
-e dà errore se i conti non tornano. Chi non conta la mensa tra le ore toglie la
+e dà errore se i conti non tornano. Spesso chi fa la mensa e in quale giorno è
+già deciso: per questo una cattedra «Mensa» può avere i suoi giorni stabiliti, e
+per FET quell'ora ha un solo orario d'inizio possibile; la pagina controlla che
+sia un rientro, che il docente ci sia e che nello stesso giorno non ci siano due
+mense per la stessa classe. Chi non conta la mensa tra le ore toglie la
 spunta e il pomeriggio comincia dopo, senza ora di mensa.
 
 ## Orario: solo gli spazi condivisi

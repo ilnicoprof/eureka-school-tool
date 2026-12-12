@@ -68,6 +68,9 @@ che cosa sa gestire e che cosa serve. Poi le schede numerate, in ordine.
    Se a sorvegliare sono docenti diversi nei vari giorni, si aggiunge una cattedra
    «Mensa» da un'ora per ciascuno. FET la mette sempre alla prima ora del
    pomeriggio di un giorno di rientro; le ore contano tra quelle del docente.
+   Se le mense sono già stabilite, nella tabella delle lezioni, al posto della
+   divisione, si sceglie il giorno di ciascuna (per esempio A. V. il lunedì, L. B.
+   il mercoledì): FET la lascia lì. Senza giorno, lo sceglie FET tra i rientri.
 
    La **divisione** dice come spezzare le ore nella settimana: «2+2+1+1» sono due
    lezioni da due ore e due da un'ora; «2» per Arte è un blocco unico di due ore.

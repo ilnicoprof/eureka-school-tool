@@ -3,7 +3,7 @@
 
 import {
   GIORNI, NOMI_GIORNI, MAX_ORE, MAX_POSTI, MAX_POMERIGGIO, oreGiorno, diPomeriggio, pomeriggiChiusi,
-  aTempoProlungato, cambiaRientriScuola, cambiaTempo, conMensa, oraMensa, MATERIA_MENSA, MATERIE, SETTIMANA_CORTA, SETTIMANA_LUNGA, settimanaLunga,
+  aTempoProlungato, cambiaRientriScuola, cambiaTempo, conMensa, oraMensa, MATERIA_MENSA, diMensa, giorniMensa, MATERIE, SETTIMANA_CORTA, SETTIMANA_LUNGA, settimanaLunga,
   datiVuoti, datiEsempio, normalizzaDati, slot, slotDelGiorno, nomeOra, chiuseValide,
   divisioneDi, formattaDivisione, conGiornoLibero, giornoLiberoDi, oreDiSpazio, postiSpazio, oreDiClasse, oreDiDocente, postiClasse, postiDocente,
   rinomina, elimina, aggiungiNomi, aggiungiCattedra, controlla, generaFet, nomeFileFet, riepilogo,
@@ -457,8 +457,15 @@ function disegnaCattedre() {
       <td>${esc(l.materia)}</td>
       <td>${l.classi.map(esc).join(" + ")}${l.classi.length > 1 ? " <span class='etichetta'>insieme</span>" : ""}</td>
       <td><input type="number" class="numero" min="1" max="40" data-cambia="ore-lezione" data-i="${i}" value="${l.ore}" aria-label="Ore a settimana"></td>
-      <td><input type="text" class="divisione" data-cambia="divisione" data-i="${i}" value="${esc(l.divisione)}"
-        placeholder="${parti ? formattaDivisione(parti) : ""}" aria-label="Divisione in lezioni"></td>
+      ${diMensa(dati, l) ? `<td class="giorni-mensa">
+        <div class="rientri" role="group" aria-label="Giorni già stabiliti per la mensa">${giorniMensa(dati, l).map((g) => `
+          <label class="chip-giorno" title="${NOMI_GIORNI[g]}: la mensa la fa ${esc(l.docenti.join(" e ") || "nessuno")}">
+            <input type="checkbox" data-cambia="giorno-mensa" data-i="${i}" data-giorno="${g}"
+            ${l.giorni.includes(g) ? "checked" : ""}><span>${NOMI_GIORNI[g].slice(0, 3)}</span></label>`).join("")
+          || "<span class='mancante'>nessun rientro</span>"}</div>
+        <small>${l.giorni.length ? "giorni stabiliti" : "il giorno lo sceglie FET"}</small></td>`
+      : `<td><input type="text" class="divisione" data-cambia="divisione" data-i="${i}" value="${esc(l.divisione)}"
+        placeholder="${parti ? formattaDivisione(parti) : ""}" aria-label="Divisione in lezioni"></td>`}
       ${dati.spazi.length ? `<td><select data-cambia="spazio-lezione" data-i="${i}" aria-label="Spazio">${opzioniSpazi(l.spazio)}</select></td>` : ""}
       <td><button type="button" class="icona" data-azione="elimina-lezione" data-i="${i}" aria-label="Elimina la lezione">✕</button></td>
     </tr>`;
@@ -508,7 +515,7 @@ function disegnaCattedre() {
         lezioni da due ore e due da un'ora. Se la lasci vuota la pagina propone quella in grigio, tenendo
         conto dei giorni in cui il docente c'è.</p>
       <div class="tabella-scorre"><table class="elenco lezioni">
-        <thead><tr><th>Docenti</th><th>Materia</th><th>Classi</th><th>Ore</th><th>Divisione</th>${dati.spazi.length ? "<th>Dove</th>" : ""}<th></th></tr></thead>
+        <thead><tr><th>Docenti</th><th>Materia</th><th>Classi</th><th>Ore</th><th>Divisione${conMensa(imp()) ? " o giorni" : ""}</th>${dati.spazi.length ? "<th>Dove</th>" : ""}<th></th></tr></thead>
         <tbody>${righe}</tbody>
       </table></div>
     </div>` : ""}`;
@@ -737,6 +744,17 @@ const modifiche = {
   posti(el) {
     const n = Math.trunc(Number(el.value));
     if (n >= 1 && n <= MAX_POSTI) dati.spazi[Number(el.dataset.i)].posti = n;
+  },
+  "giorno-mensa"(el) {
+    const l = dati.lezioni[Number(el.dataset.i)];
+    const scelti = new Set(l.giorni);
+    if (el.checked) scelti.add(el.dataset.giorno); else scelti.delete(el.dataset.giorno);
+    if (scelti.size > l.ore) {
+      alert(`Questa cattedra ha ${l.ore === 1 ? "un'ora" : `${l.ore} ore`} di mensa: per un giorno in più aumenta le ore.`);
+      el.checked = false;
+      return false;
+    }
+    l.giorni = GIORNI.filter((g) => scelti.has(g));
   },
   "spazio-lezione"(el) { dati.lezioni[Number(el.dataset.i)].spazio = el.value; },
   "giorno-libero"(el) { dati.docenti[Number(el.dataset.i)].giornoLibero = el.value; },
