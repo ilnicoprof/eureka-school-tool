@@ -330,3 +330,95 @@ backup* è la prima scheda, e la pagina si apre lì finché l'orario è vuoto.
 I residui di solito si contano dall'orario definitivo, che arriva qualche settimana
 dopo l'inizio delle lezioni. Il periodo del conteggio (*Dal… Al…*) dice tra
 quali date si contano i giorni feriali.
+
+## Orario: FET calcola, la pagina traduce
+
+Trovare un orario che rispetti tutti i vincoli è un problema di ricerca: non c'è
+un metodo diretto, si procede per tentativi guidati, e la qualità viene da anni di
+prove su scuole vere. FET, libero e gratuito, lo fa da circa vent'anni ed è
+diffuso nelle scuole italiane; un motore scritto da noi sarebbe costato mesi e
+avrebbe ceduto proprio nei casi difficili (spezzoni, giorni liberi, compresenze).
+Il punto debole di FET è l'interfaccia, lontana dal linguaggio della scuola.
+
+Per questo la pagina raccoglie i dati con le parole della scuola, controlla i
+conti che non tornano e scrive il file `.fet`; il calcolo resta a FET, sul
+computer di chi fa l'orario. FET non gira nel browser e non viene copiato nel
+repository: è un programma separato. La traduzione sta tutta in `logica.js`, così
+un cambiamento del formato si ripara in un punto solo.
+
+Gli elementi del file sono quelli di FET 6, provati con `fet-cl` 6.8.5; le
+versioni successive aprono i file delle precedenti. Si usano solo vincoli di base,
+presenti da molte versioni.
+
+## Orario: come si traduce
+
+- Ogni classe è un *anno* di FET senza gruppi.
+- Una cattedra in più classi diventa una lezione per classe; con *classi insieme*
+  una lezione sola con più classi.
+- Compresenza e Religione/Alternativa sono una lezione con due docenti: entrambi
+  sono impegnati in quell'ora, con la stessa classe. È più semplice dei gruppi di
+  FET e basta per questi casi.
+- Le ore di una lezione si dividono in attività dello stesso gruppo. La divisione
+  automatica guarda i giorni in cui i docenti ci sono davvero: con un giorno
+  libero, 6 ore diventano 2+2+1+1 e non 2+1+1+1+1, che porterebbe per forza due
+  lezioni nello stesso giorno (lo ha mostrato la prima prova con FET).
+- Classi senza ore buche e ingresso alla prima ora: sempre, obbligatori.
+- Giorno libero preciso: un giorno intero di indisponibilità. Giorno libero
+  qualsiasi: «massimo giorni a settimana» = giorni di scuola − 1.
+
+## Orario: il giorno libero solo con il sabato
+
+Nelle medie la settimana è quasi sempre corta (cinque giorni) e i docenti non
+hanno un giorno libero: proporlo confondeva. La scelta compare solo se la scuola
+fa lezione sei giorni; con cinque la colonna sparisce e la logica ignora un giorno
+libero eventualmente salvato prima (resta nei dati, e torna a valere se si
+aggiunge il sabato). Chi manca un giorno intero per altri motivi (spezzone,
+part-time) lo segna tra le indisponibilità, con un clic sul nome del giorno.
+La prova con `fet-cl` gira su entrambe le settimane.
+
+La scelta tra settimana corta e lunga è la prima della scheda *Scuola*, con due
+sole possibilità: da lunedì a venerdì o da lunedì a sabato. Le caselle giorno per
+giorno permettevano settimane che nessuna scuola fa, e la differenza che conta
+(c'è o no il giorno libero) non si vedeva.
+
+## Orario: solo gli spazi condivisi
+
+In una media quasi tutte le lezioni si fanno nell'aula della classe: dare un'aula
+a ogni lezione sarebbe lavoro inutile e renderebbe il calcolo più difficile. Si
+scrivono solo gli spazi che più classi si contendono (palestra, laboratori), e si
+sceglie lo spazio solo per le lezioni che li usano; le altre per FET non hanno
+aula, e FET non se ne occupa.
+
+Per FET un'aula ospita una lezione alla volta. Una palestra che ospita due classi
+insieme diventa quindi due aule («Palestra (1)», «Palestra (2)») e la lezione può
+andare in una qualunque delle due (*ConstraintActivityPreferredRooms*). Le ore in
+cui uno spazio è chiuso diventano indisponibilità di ciascuna delle sue aule. Il
+controllo prima dell'esportazione confronta le ore che usano lo spazio con quelle
+che può ospitare; il verificatore dei test controlla che nessuna aula sia usata da
+due lezioni insieme o quando è chiusa, e che ogni lezione stia in un'aula ammessa.
+
+## Orario: quali regole possono essere «se possibile»
+
+In FET ogni vincolo ha un peso (100 = obbligatorio). Provando con `fet-cl` è
+risultato che indisponibilità dei docenti, massimo di giorni a settimana e
+massimo di ore buche dei docenti sono accettati **solo** al 100%: con un peso più
+basso FET rifiuta il file. Il massimo di ore al giorno è accettato, ma FET
+avverte che con un peso più basso l'algoritmo non è affidabile. La pagina quindi
+offre la scelta «se possibile / sempre» solo per le lezioni della stessa materia
+in giorni diversi (95% di base, come propone FET); le altre regole si attivano o
+si tolgono, ma quando sono attive sono obbligatorie. Meglio non offrire una scelta
+che FET poi rifiuterebbe.
+
+## Orario: controlli prima, verifica con FET nei test
+
+I controlli della pagina cercano ciò che FET non potrebbe mai risolvere (più ore
+di lezione che ore di scuola, un docente con più ore che disponibilità, una
+divisione che non torna) e lo dicono in italiano, con il nome di chi è coinvolto.
+Non garantiscono che un orario esista: quello lo scopre FET.
+
+`tests/test_orario.py` genera il file della scuola d'esempio, lo fa calcolare a
+`fet-cl` e controlla con un verificatore indipendente, scritto in Python, che
+l'orario prodotto rispetti ogni vincolo obbligatorio del file. Così si verifica
+che FET interpreti il file come intendiamo noi, e la prova si rifà in un attimo
+quando esce una versione nuova di FET. Senza `fet-cl` la prova si salta: il
+workflow dei test non installa nulla.

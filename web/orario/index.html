@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Eureka! Orario · works with FET</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="../comune/immagini/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="../comune/immagini/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="../comune/immagini/icon-192.png">
+  <link rel="apple-touch-icon" href="../comune/immagini/apple-touch-icon.png">
+  <link rel="preload" href="../comune/font/baloo2.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../comune/eureka.css?v=__VERSIONE__">
+  <link rel="stylesheet" href="stile.css?v=__VERSIONE__">
+  <script type="module" src="app.js?v=__VERSIONE__"></script>
+</head>
+<body>
+  <header class="testata">
+    <div class="titolo">
+      <svg viewBox="0 0 52 52" aria-hidden="true">
+        <rect x="4" y="8" width="44" height="40" rx="6" fill="var(--biglietto)" stroke="var(--inchiostro)" stroke-width="2.5"/>
+        <path d="M4 18h44M19 18v30M33 18v30M4 28h44M4 38h44" stroke="var(--inchiostro)" stroke-width="2"/>
+        <rect x="19" y="28" width="14" height="10" fill="var(--giallo)" stroke="var(--inchiostro)" stroke-width="2"/>
+        <rect x="33" y="18" width="15" height="10" fill="var(--azzurro)" stroke="var(--inchiostro)" stroke-width="2"/>
+        <rect x="4" y="38" width="15" height="10" fill="var(--verde)" stroke="var(--inchiostro)" stroke-width="2"/>
+        <path d="M14 4v8M38 4v8" stroke="var(--inchiostro)" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <h1>Eureka!&nbsp;<span class="evidenzia">Orario</span></h1>
+        <p class="con-fet"><em>works with FET</em></p>
+      </div>
+    </div>
+    <p id="stato-backup" class="stato-backup"></p>
+    <p class="sottotitolo">Tu scrivi classi, docenti e cattedre con le parole della scuola: l'orario lo calcola FET.</p>
+    <nav class="schede" aria-label="Sezioni">
+      <button type="button" data-azione="scheda" data-scheda="intro">Che cos'è</button>
+      <button type="button" data-azione="scheda" data-scheda="scuola">1 · Scuola</button>
+      <button type="button" data-azione="scheda" data-scheda="classi">2 · Classi</button>
+      <button type="button" data-azione="scheda" data-scheda="docenti">3 · Docenti</button>
+      <button type="button" data-azione="scheda" data-scheda="spazi">4 · Spazi</button>
+      <button type="button" data-azione="scheda" data-scheda="cattedre">5 · Cattedre</button>
+      <button type="button" data-azione="scheda" data-scheda="regole">6 · Regole</button>
+      <button type="button" data-azione="scheda" data-scheda="esporta">7 · Esporta per FET</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="riepilogo" aria-live="polite"></section>
+    <section id="intro" class="scheda" hidden></section>
+    <section id="scuola" class="scheda" hidden></section>
+    <section id="classi" class="scheda" hidden></section>
+    <section id="docenti" class="scheda" hidden></section>
+    <section id="spazi" class="scheda" hidden></section>
+    <section id="cattedre" class="scheda" hidden></section>
+    <section id="regole" class="scheda" hidden></section>
+    <section id="esporta" class="scheda" hidden></section>
+    <noscript><p class="avviso">Per funzionare la pagina ha bisogno di JavaScript.</p></noscript>
+  </main>
+
+  <footer class="piede">
+    I dati restano solo in questo browser: non vengono inviati a nessun server.
+    Il calcolo dell'orario lo fa FET, sul tuo computer.
+  </footer>
+  <div class="powered" aria-hidden="true"><img src="../comune/immagini/logo-mini.png" alt=""><span>Powered by <b>ilnicoprof</b></span></div>
+</body>
+</html>
