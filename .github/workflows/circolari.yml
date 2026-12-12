@@ -2,14 +2,14 @@ name: Circolari
 
 on:
   schedule:
-    # Ogni ora al minuto 7, dalle 6 alle 17 UTC: in Italia 7:07-18:07 con l'ora
-    # solare, 8:07-19:07 con l'ora legale (GitHub usa sempre l'orario UTC).
+    # Orari voluti (ora italiana): lun-ven ogni ora dalle 7 alle 21, sab-dom alle 12 e alle 20.
+    # GitHub ragiona in UTC e non segue l'ora legale (Italia = UTC+1 d'inverno, UTC+2
+    # d'estate), quindi qui si programmano gli orari che vanno bene in entrambe le stagioni
+    # e lo script, che guarda l'ora italiana, salta quelli di troppo (vedi CIRCOLARI_ORARI).
     # Il minuto 7 evita l'ora esatta, quando GitHub è più congestionato.
-    # Le circolari uscite la sera arrivano col primo controllo del mattino.
-    # GitHub non è puntuale: un'esecuzione può partire con minuti o anche ore di
-    # ritardo, o saltare. Per questo lo script controlla l'ora italiana e fuori dalla
-    # fascia CIRCOLARI_FASCIA_ORARIA (predefinita 7-20) non invia nulla.
-    - cron: "7 6-17 * * *"
+    # GitHub non è puntuale: un'esecuzione può partire in ritardo, anche di ore, o saltare.
+    - cron: "7 5-20 * * 1-5"         # feriali: 5-20 UTC copre le 7-21 italiane tutto l'anno
+    - cron: "7 10,11,18,19 * * 0,6"  # weekend: le 12 e le 20 italiane, d'inverno o d'estate
   workflow_dispatch:
     inputs:
       dry_run:
@@ -42,12 +42,12 @@ jobs:
       - name: Controlla il feed e notifica
         env:
           CIRCOLARI_FEED_URL: ${{ vars.CIRCOLARI_FEED_URL }}
-          CIRCOLARI_FASCIA_ORARIA: ${{ vars.CIRCOLARI_FASCIA_ORARIA }}
+          CIRCOLARI_ORARI: ${{ vars.CIRCOLARI_ORARI }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           WHATSAPP_PHONE: ${{ secrets.WHATSAPP_PHONE }}
           WHATSAPP_APIKEY: ${{ secrets.WHATSAPP_APIKEY }}
-        # Lanciato a mano controlla a qualunque ora; da programmazione solo in fascia.
+        # Lanciato a mano controlla a qualunque ora; da programmazione solo negli orari.
         run: >-
           python -m eureka.circolari
           ${{ inputs.dry_run && '--dry-run' || '' }}

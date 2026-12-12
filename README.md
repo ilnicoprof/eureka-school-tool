@@ -11,7 +11,7 @@ propria copia e la configura con l'indirizzo del proprio sito.
 
 | Mini app | Cosa fa | Stato |
 |---|---|---|
-| **Circolari** | avvisa su Telegram e/o WhatsApp quando il sito pubblica una nuova circolare (controllo ogni ora, 7-18) | pronta |
+| **Circolari** | avvisa su Telegram e/o WhatsApp quando il sito pubblica una nuova circolare (feriali ogni ora 7-21, weekend alle 12 e alle 20) | pronta |
 | **Sostituzioni** | pagina web che propone i sostituti a partire da orario, ore da recuperare e assenti; i dati restano nel browser ([guida](docs/sostituzioni.md)) | pronta (inserimento a mano; import da Excel in arrivo) |
 | **Residui** | pagina web per il singolo docente: dall'orario e dalla durata delle ore (es. 55 minuti) calcola i minuti da recuperare nella settimana e nell'anno, e tiene il conto dei recuperi; dall'orario di tutta la scuola, i residui di ogni docente ([guida](docs/residui.md)) | pronta |
 
@@ -60,7 +60,7 @@ docs/                configurazione e scelte di progetto
 | Nome | Tipo | Serve a |
 |---|---|---|
 | `CIRCOLARI_FEED_URL` | Variable | feed (o pagina) delle circolari del sito |
-| `CIRCOLARI_FASCIA_ORARIA` | Variable (facoltativa) | ore in cui il bot può scrivere, ora italiana; predefinita `7-20` |
+| `CIRCOLARI_ORARI` | Variable (facoltativa) | giorni e ore dei controlli, ora italiana; predefinita `lun-ven 7-21; sab-dom 12,20` |
 | `WHATSAPP_PHONE`, `WHATSAPP_APIKEY` | Secret | notifiche WhatsApp via CallMeBot |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Secret | notifiche Telegram |
 

@@ -11,20 +11,29 @@ ogni pochi minuti, e un bot proprio lo fa gratis.
 
 ## Ogni quanto controllare
 
-Ogni ora, dalle 7 alle 18 (ora solare; con l'ora legale 8-19, perché GitHub usa
-sempre l'orario UTC). Un controllo ogni 5 minuti farebbe 288 esecuzioni al giorno
-quasi tutte a vuoto; ogni ora la circolare arriva in media dopo mezz'ora, che per
-l'uso scolastico basta. Le circolari pubblicate la sera arrivano con il primo
-controllo del mattino, comunque prima dell'ingresso.
-Per cambiare orari basta modificare la riga `cron` in `.github/workflows/circolari.yml`.
+Nei giorni feriali ogni ora dalle 7 alle 21, nel fine settimana solo alle 12 e alle 20
+(ora italiana). Un controllo ogni 5 minuti farebbe 288 esecuzioni al giorno quasi tutte
+a vuoto; ogni ora la circolare arriva in media dopo mezz'ora, che per l'uso scolastico
+basta. Nel fine settimana si pubblica poco: due controlli bastano.
 
-**Fascia oraria di sicurezza.** GitHub non garantisce gli orari delle esecuzioni
-programmate: nel primo giorno reale ha saltato tutti i controlli diurni e ne ha
-fatto partire uno alle 3:22 di notte, che ha recapitato le circolari della sera prima.
-Per questo lo script guarda l'ora italiana e fuori dalla fascia
-`CIRCOLARI_FASCIA_ORARIA` (predefinita `7-20`, cioè 7:00-19:59) non controlla e non
-invia: le circolari restano "nuove" e arrivano col primo controllo in fascia.
-Il lancio a mano da *Run workflow* ignora la fascia.
+Gli orari si scrivono nella variabile `CIRCOLARI_ORARI`, in italiano:
+`lun-ven 7-21; sab-dom 12,20`. Le ore sono comprese: `7-21` vuol dire dalle 7 alle 21.
+
+**Perché il controllo lo fa lo script e non solo GitHub.** GitHub programma in orario
+UTC, senza ora legale, e non garantisce gli orari: nel primo giorno reale ha saltato
+tutti i controlli diurni e ne ha fatto partire uno alle 3:22 di notte, che ha recapitato
+le circolari della sera prima. Per questo:
+
+- il workflow programma gli orari UTC che coprono gli orari italiani sia d'inverno sia
+  d'estate (nel weekend 10, 11, 18 e 19 UTC);
+- lo script guarda l'ora italiana e salta ogni esecuzione che cade fuori da
+  `CIRCOLARI_ORARI`. Così nel weekend i controlli effettivi restano due, e di notte il
+  bot non scrive mai: le circolari restano "nuove" e arrivano al primo controllo utile;
+- il lancio a mano da *Run workflow* ignora gli orari.
+
+Se si vogliono orari fuori da quelli programmati nel workflow (es. un controllo alle 6),
+oltre alla variabile va aggiunto l'orario UTC corrispondente nelle righe `cron` di
+`.github/workflows/circolari.yml`.
 
 ## Perché GitHub Actions
 

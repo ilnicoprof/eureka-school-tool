@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import tempfile
 import urllib.error
 import unittest
@@ -9,7 +10,8 @@ from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
-from eureka.circolari.__main__ import FUSO, componi_messaggio, esegui, in_fascia, leggi_fascia, main
+from eureka.circolari.__main__ import FUSO, componi_messaggio, esegui, main
+from eureka.comune.orari import ammesso, descrivi, leggi_calendario
 from eureka.circolari.trova_feed import candidati, feed_dichiarati
 from eureka.comune.feed import leggi, normalizza_url, scarica
 from eureka.comune.notifiche import ErroreInvio, canali_configurati
@@ -215,34 +217,72 @@ class TestSitoCapriccioso(unittest.TestCase):
         self.assertIn("CIRCOLARI_FEED_URL", righe[0])
 
 
-class TestFasciaOraria(unittest.TestCase):
+class TestOrari(unittest.TestCase):
     """GitHub ha fatto partire un controllo programmato alle 3:22 di notte."""
+
+    REGOLE = "lun-ven 7-21; sab-dom 12,20"
 
     def ora(self, testo):
         return datetime.fromisoformat(testo)
 
-    def test_leggi_fascia(self):
-        self.assertEqual(leggi_fascia("7-20"), (7, 20))
-        self.assertEqual(leggi_fascia(" 6 - 22 "), (6, 22))
-        for sbagliata in ("20-7", "7", "sette-venti", "7-25"):
-            with self.subTest(sbagliata=sbagliata), self.assertRaises(ValueError):
-                leggi_fascia(sbagliata)
+    def test_leggi_calendario(self):
+        calendario = leggi_calendario(self.REGOLE)
+        self.assertEqual(calendario[0], frozenset(range(7, 22)))  # lunedì 7..21 compresi
+        self.assertEqual(calendario[5], frozenset({12, 20}))      # sabato
+        self.assertEqual(calendario[6], frozenset({12, 20}))      # domenica
+        self.assertEqual(descrivi(calendario), self.REGOLE)
+        self.assertEqual(leggi_calendario("lun,mer 8")[2], frozenset({8}))
+        self.assertNotIn(1, leggi_calendario("lun,mer 8"))       # martedì escluso
 
-    def test_ora_italiana_anche_se_github_usa_utc(self):
-        fascia = (7, 20)
-        self.assertFalse(in_fascia(self.ora("2026-12-12T02:22:00+00:00"), fascia))  # 3:22 in Italia
-        self.assertFalse(in_fascia(self.ora("2026-12-12T05:30:00+00:00"), fascia))  # 6:30
-        self.assertTrue(in_fascia(self.ora("2026-12-12T06:07:00+00:00"), fascia))   # 7:07
-        self.assertTrue(in_fascia(self.ora("2026-12-12T18:59:00+00:00"), fascia))   # 19:59
-        self.assertFalse(in_fascia(self.ora("2026-12-12T19:00:00+00:00"), fascia))  # 20:00
-        self.assertTrue(in_fascia(self.ora("2026-07-01T17:07:00+00:00"), fascia))   # 19:07 ora legale
+    def test_calendari_scritti_male(self):
+        for sbagliato in ("", "lun-ven", "lunedì 7-21", "lun-ven 21-7", "lun-ven 7-24",
+                          "ven-lun 7", "lun-ven sette", "lun-ven 7-21 sab 12"):
+            with self.subTest(sbagliato=sbagliato), self.assertRaises(ValueError):
+                leggi_calendario(sbagliato)
 
-    def _main_alle(self, testo_ora, *argomenti, fascia=""):
+    def test_orari_in_italia(self):
+        c = leggi_calendario(self.REGOLE)
+        casi = {
+            "2026-12-12T02:22:00+00:00": False,  # sabato 3:22, il caso reale
+            "2026-12-14T05:07:00+00:00": False,  # lunedì 6:07
+            "2026-12-14T06:07:00+00:00": True,   # lunedì 7:07
+            "2026-12-14T20:07:00+00:00": True,   # lunedì 21:07
+            "2026-12-14T21:07:00+00:00": False,  # lunedì 22:07
+            "2026-12-12T10:07:00+00:00": False,  # sabato 11:07 (inverno): esecuzione in più
+            "2026-12-12T11:07:00+00:00": True,   # sabato 12:07
+            "2026-12-13T19:07:00+00:00": True,   # domenica 20:07
+            "2026-12-13T18:07:00+00:00": False,  # domenica 19:07
+            "2026-07-04T10:07:00+00:00": True,   # sabato 12:07 con l'ora legale
+            "2026-07-04T11:07:00+00:00": False,  # sabato 13:07 con l'ora legale
+            "2026-07-06T19:07:00+00:00": True,   # lunedì 21:07 con l'ora legale
+            "2026-07-06T20:07:00+00:00": False,  # lunedì 22:07 con l'ora legale
+        }
+        for istante, atteso in casi.items():
+            with self.subTest(istante=istante):
+                self.assertEqual(ammesso(self.ora(istante), c), atteso)
+
+    def test_cron_del_workflow_coprono_gli_orari(self):
+        """Ogni ora voluta, d'inverno e d'estate, ha un'esecuzione programmata in UTC."""
+        testo = (Path(__file__).parents[1] / ".github/workflows/circolari.yml").read_text()
+        programmate = set()  # (giorno cron 0=dom, ora UTC)
+        for minuto, ore, _, _, giorni in re.findall(r'cron: "(\S+) (\S+) (\S+) (\S+) (\S+)"', testo):
+            elenco_ore = [h for parte in ore.split(",") for h in _intervallo(parte)]
+            elenco_giorni = [g for parte in giorni.split(",") for g in _intervallo(parte)]
+            programmate |= {(g, h) for g in elenco_giorni for h in elenco_ore}
+        calendario = leggi_calendario(self.REGOLE)
+        for scarto in (1, 2):  # ora solare e ora legale
+            for giorno, ore in calendario.items():
+                for ora in ore:
+                    giorno_cron = (giorno + 1) % 7
+                    with self.subTest(giorno=giorno, ora=ora, scarto=scarto):
+                        self.assertIn((giorno_cron, ora - scarto), programmate)
+
+    def _main_alle(self, testo_ora, *argomenti, orari=""):
         adesso = self.ora(testo_ora).astimezone(FUSO)
         finto = mock.MagicMock(wraps=datetime)
         finto.now.return_value = adesso
         ambiente = {"CIRCOLARI_FEED_URL": "https://scuola.example.it/circolare/",
-                    "CIRCOLARI_FASCIA_ORARIA": fascia}
+                    "CIRCOLARI_ORARI": orari}
         with mock.patch.dict(os.environ, ambiente), \
              mock.patch("eureka.circolari.__main__.datetime", finto), \
              mock.patch("eureka.circolari.__main__.esegui", return_value=0) as esegui_finto, \
@@ -254,21 +294,27 @@ class TestFasciaOraria(unittest.TestCase):
         esito, controllato, uscita = self._main_alle("2026-12-12T02:22:00+00:00")
         self.assertEqual(esito, 0)
         self.assertFalse(controllato)
-        self.assertIn("fuori dalla fascia", uscita)
+        self.assertIn("fuori dagli orari", uscita)
 
-    def test_di_giorno_controlla(self):
-        self.assertTrue(self._main_alle("2026-12-12T09:07:00+00:00")[1])
+    def test_in_orario_controlla(self):
+        self.assertTrue(self._main_alle("2026-12-14T09:07:00+00:00")[1])
 
     def test_lanciato_a_mano_controlla_sempre(self):
         self.assertTrue(self._main_alle("2026-12-12T02:22:00+00:00", "--ignora-orario")[1])
 
-    def test_fascia_personalizzata(self):
-        self.assertTrue(self._main_alle("2026-12-12T20:30:00+00:00", fascia="7-22")[1])  # 21:30
+    def test_orari_personalizzati(self):
+        self.assertTrue(self._main_alle("2026-12-12T08:07:00+00:00", orari="lun-dom 9")[1])
 
-    def test_fascia_scritta_male(self):
-        esito, controllato, uscita = self._main_alle("2026-12-12T09:07:00+00:00", fascia="sera")
+    def test_orari_scritti_male(self):
+        esito, controllato, uscita = self._main_alle("2026-12-14T09:07:00+00:00", orari="sempre")
         self.assertEqual(esito, 2)
         self.assertFalse(controllato)
+        self.assertIn("CIRCOLARI_ORARI", uscita)
+
+
+def _intervallo(testo):
+    inizio, _, fine = testo.partition("-")
+    return range(int(inizio), int(fine or inizio) + 1)
 
 
 class TestConfigurazione(unittest.TestCase):
