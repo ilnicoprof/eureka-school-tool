@@ -8,6 +8,7 @@ import {
   divisioneDi, formattaDivisione, conGiornoLibero, giornoLiberoDi, oreDiSpazio, postiSpazio, oreDiClasse, oreDiDocente, postiClasse, postiDocente,
   rinomina, elimina, aggiungiNomi, aggiungiCattedra, controlla, generaFet, nomeFileFet, riepilogo,
 } from "./logica.js?v=__VERSIONE__";
+import { leggiRisultato, tabelloneDocenti, creaExcel, nomeFileExcel } from "./risultato.js?v=__VERSIONE__";
 
 const CHIAVE = "eureka-orario";
 // Nel modulo delle cattedre: una mensa senza docente, da coprire dopo.
@@ -608,12 +609,67 @@ function disegnaEsporta() {
           <li>Scarica FET, gratuito, dal sito ufficiale (cerca «FET timetabling»). Non serve installarlo.</li>
           <li>In FET: <b>File → Apri</b> e scegli il file scaricato.</li>
           <li><b>Orari → Genera</b>, poi <b>Avvia</b>. Per una scuola media di solito bastano pochi minuti.</li>
-          <li>Gli orari per classe e per docente sono pagine HTML nella cartella dei risultati di FET
-            (in <i>Documenti/fet-results</i>), pronte da stampare.</li>
+          <li>Torna qui, nella scheda <b>8 · Dopo FET</b>: carichi il risultato e scarichi il tabellone
+            dei docenti e l'orario delle classi in Excel.</li>
         </ol>
         <p class="nota">Se modifichi qualcosa qui, scarica di nuovo il file: FET non vede le modifiche da solo.</p>
       </div>
     </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// 8 · Dopo FET: il risultato riletto. Resta solo in memoria: non si salva.
+
+let risultato = null;
+let nomeRisultato = "";
+
+function tabelloneHtml(t) {
+  const nOre = t.ore.length;
+  const inizio = (k) => (k % nOre === 0 ? " inizio-giorno" : "");
+  const testa1 = t.giorni.map((g) => `<th colspan="${nOre}" class="inizio-giorno">${esc(g)}</th>`).join("");
+  const testa2 = t.giorni.map(() => t.ore.map((o, k) => `<th class="${inizio(k)}">${esc(o)}</th>`).join("")).join("");
+  const righe = t.righe.map((r) => `<tr class="${r.daCoprire ? "da-coprire" : ""}"><th scope="row">${esc(r.nome)}</th>
+    ${r.caselle.map((c, k) => `<td class="${c.tipo}${inizio(k)}">${esc(c.testo)}</td>`).join("")}
+    <td class="totale">${r.daCoprire ? "" : r.ore}</td><td class="totale">${r.daCoprire ? "" : r.buche}</td></tr>`).join("");
+  return `<div class="tabella-scorre"><table class="tabellone">
+    <thead><tr><th rowspan="2">Docente</th>${testa1}<th rowspan="2">Ore</th><th rowspan="2">Buche</th></tr><tr>${testa2}</tr></thead>
+    <tbody>${righe}</tbody></table></div>`;
+}
+
+function disegnaDopo() {
+  let corpo = "";
+  if (risultato) {
+    const t = tabelloneDocenti(risultato);
+    const legenda = [...t.sigle].map(([nome, sigla]) => `<b>${esc(sigla)}</b> = ${esc(nome)}`);
+    if (t.conCompresenza) legenda.push("<b>(c)</b> = con un altro docente nella stessa ora");
+    corpo = `
+      <div class="pannello">
+        <h2>Il tabellone dei docenti</h2>
+        <p>Da <b>${esc(nomeRisultato)}</b>: ${t.righe.filter((r) => !r.daCoprire).length} docenti,
+          ${risultato.classi.length} classi, ${risultato.attivita.length} attività.</p>
+        ${risultato.avvisi.map((a) => `<p class="avviso">${esc(a)}</p>`).join("")}
+        <div class="azioni"><button type="button" data-azione="scarica-excel">Scarica ${esc(nomeFileExcel(risultato))}</button></div>
+        <p class="nota">Il file Excel ha due fogli: il <b>tabellone</b> (un docente per riga, la classe in ogni ora)
+          e l'<b>orario di ogni classe</b>, una per pagina, pronto da stampare.</p>
+        ${tabelloneHtml(t)}
+        <p class="nota legenda">${legenda.join(" · ")}${legenda.length ? " · " : ""}<span class="campione mensa"></span> mensa
+          ${t.righe.some((r) => r.daCoprire) ? `· <span class="campione da-coprire"></span> da coprire (ore senza docente)` : ""}
+          · <b>Buche</b> = ore libere tra la prima e l'ultima lezione della giornata, nella settimana.</p>
+      </div>`;
+  }
+  $("#dopo").innerHTML = `
+    <div class="pannello">
+      <h2>Dopo FET: rileggi l'orario</h2>
+      <p>Quando FET ha trovato l'orario, salva i risultati nella cartella <i>Documenti/fet-results</i>,
+        in una cartella con il nome del file. Lì dentro scegli il file che finisce con
+        <b>_data_and_timetable.fet</b>.</p>
+      <div class="azioni">
+        <label class="bottone">${risultato ? "Carica un altro risultato" : "Carica il risultato di FET"}
+          <input type="file" accept=".fet,.xml" data-cambia="carica-risultato" class="nascosto"></label>
+      </div>
+      <p class="nota">Il file si legge qui, nel browser, e non si salva: per rivederlo basta caricarlo di nuovo.
+        Il tabellone usa i dati che erano nel file mandato a FET.</p>
+    </div>${corpo}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -630,13 +686,14 @@ function mostraScheda(nome) {
 
 const DISEGNA = {
   intro: disegnaIntro, scuola: disegnaScuola, classi: disegnaClassi, docenti: disegnaDocenti, spazi: disegnaSpazi,
-  cattedre: disegnaCattedre, regole: disegnaRegole, esporta: disegnaEsporta,
+  cattedre: disegnaCattedre, regole: disegnaRegole, esporta: disegnaEsporta, dopo: disegnaDopo,
 };
 
 function disegna() {
   aggiornaStatoBackup();
-  // L'introduzione ha già i suoi pulsanti: il riepilogo lì è di troppo.
-  $("#riepilogo").hidden = schedaAttiva === "intro";
+  // L'introduzione ha già i suoi pulsanti: il riepilogo lì è di troppo. Così nella
+  // scheda «Dopo FET» a pagina vuota: per rileggere un risultato non servono dati.
+  $("#riepilogo").hidden = schedaAttiva === "intro" || (schedaAttiva === "dopo" && vuoto());
   disegnaRiepilogo();
   DISEGNA[schedaAttiva]();
 }
@@ -721,6 +778,12 @@ const azioni = {
   "scarica-fet"() {
     scarica(nomeFileFet(dati), generaFet(dati), "application/xml");
   },
+  "scarica-excel"() {
+    if (risultato) {
+      scarica(nomeFileExcel(risultato), creaExcel(risultato),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    }
+  },
 };
 
 const modifiche = {
@@ -731,6 +794,23 @@ const modifiche = {
     if (n >= 1 && n <= MAX_ORE) imp().ore = n;
   },
   importa(el) { if (el.files[0]) importaBackup(el.files[0]); el.value = ""; return false; },
+  "carica-risultato"(el) {
+    const file = el.files[0];
+    el.value = "";
+    if (!file) return false;
+    const lettore = new FileReader();
+    lettore.onload = () => {
+      try {
+        risultato = leggiRisultato(lettore.result);
+        nomeRisultato = file.name;
+      } catch (e) {
+        alert(e.message);
+      }
+      disegna();
+    };
+    lettore.readAsText(file, "utf-8");
+    return false;
+  },
   nome(el) {
     const x = elencoDi(el);
     try {
