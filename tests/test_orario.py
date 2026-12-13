@@ -7,13 +7,18 @@
    vincolo per vincolo, che l'orario prodotto rispetti ciò che il file chiede.
    Così si verifica che FET interpreti il file come intendiamo noi.
    Senza fet-cl (su Ubuntu: `apt install fet`) il test viene saltato.
+3. Il ritorno da FET: dal risultato di fet-cl la pagina crea il file Excel del
+   tabellone; qui lo si apre come archivio zip e si controlla che ogni lezione
+   sia nella casella giusta. Se c'è LibreOffice, si prova anche ad aprirlo lì.
 """
 
 import shutil
 import subprocess
 import tempfile
 import unittest
+import re
 import xml.etree.ElementTree as ET
+import zipfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -63,6 +68,63 @@ class TestLogicaOrario(unittest.TestCase):
             capture_output=True, text=True, timeout=120,
         )
         self.assertEqual(esito.returncode, 0, esito.stdout + esito.stderr)
+
+# Dal risultato completo di FET al file Excel, con il modulo della pagina.
+EXCEL = """
+import { readFileSync, writeFileSync } from "node:fs";
+import { leggiRisultato, creaExcel } from "./web/orario/risultato.js";
+writeFileSync(process.argv[2], creaExcel(leggiRisultato(readFileSync(process.argv[1], "utf8"))));
+"""
+
+NS = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+
+
+def celle_excel(zip_, parte):
+    """Il testo delle celle di un foglio: {"B4": "1A", ...}."""
+    radice = ET.fromstring(zip_.read(parte))
+    celle = {}
+    for c in radice.iter(f"{{{NS['x']}}}c"):
+        t = c.find("x:is/x:t", NS)
+        v = c.find("x:v", NS)
+        celle[c.get("r")] = t.text if t is not None else (v.text if v is not None else "")
+    return celle
+
+
+def lettera(n):
+    s = ""
+    n += 1
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def controlla_excel(testo_fet, testo_risultato, percorso):
+    """Il tabellone deve avere, per ogni docente e ogni ora di lezione, la classe giusta."""
+    errori = []
+    with zipfile.ZipFile(percorso) as z:
+        if z.testzip() is not None:
+            return ["l'archivio Excel è rovinato"]
+        for nome in z.namelist():
+            ET.fromstring(z.read(nome))  # ogni parte è XML ben formato
+        celle = celle_excel(z, "xl/worksheets/sheet1.xml")
+        classi_foglio = " ".join((celle_excel(z, "xl/worksheets/sheet2.xml") or {}).values())
+    giorni, ore, attivita, _ = leggi_fet(testo_fet)
+    riga_di = {v: int(re.sub(r"\D", "", k)) for k, v in celle.items() if k.startswith("A") and v}
+    posto = {a.findtext("Id"): (a.findtext("Day"), a.findtext("Hour"))
+             for a in ET.fromstring(testo_risultato).findall("Activity")}
+    for id_, a in attivita.items():
+        giorno, ora = posto[id_]
+        for k in range(a["durata"]):
+            col = lettera(1 + giorni.index(giorno) * len(ore) + ore.index(ora) + k)
+            for d in a["docenti"] or ["Da coprire"]:
+                testo = celle.get(f"{col}{riga_di.get(d)}", "")
+                if not all(c in testo for c in a["classi"]):
+                    errori.append(f"Excel: {d} {giorno} {ore[ore.index(ora) + k]} dovrebbe avere {a['classi']}, c'è {testo!r}")
+        for c in a["classi"]:
+            if f"Classe {c}" not in classi_foglio:
+                errori.append(f"Excel: manca l'orario della classe {c}")
+    return errori
 
 
 def leggi_fet(testo):
@@ -238,7 +300,24 @@ class TestOrarioConFet(unittest.TestCase):
             self.assertIn("Added 3 students years", log)
             self.assertNotIn("warning", log.lower(), log)
             risultato = next((cartella / "risultato" / "timetables").rglob("*_activities.xml"))
-            return controlla_orario(fet, risultato.read_text(encoding="utf-8-sig"))
+            errori = controlla_orario(fet, risultato.read_text(encoding="utf-8-sig"))
+            completo = next((cartella / "risultato" / "timetables").rglob("*_data_and_timetable.fet"))
+            excel = cartella / "tabellone.xlsx"
+            subprocess.run(
+                ["node", "--input-type=module", "-e", EXCEL, str(completo), str(excel)],
+                capture_output=True, text=True, timeout=60, cwd=RADICE, check=True,
+            )
+            errori += controlla_excel(fet, risultato.read_text(encoding="utf-8-sig"), excel)
+            if shutil.which("soffice"):
+                # LibreOffice lo apre e lo converte: se il file fosse rovinato, non ci riuscirebbe.
+                subprocess.run(
+                    ["soffice", "--headless", f"-env:UserInstallation=file://{cartella}/lo",
+                     "--convert-to", "csv", "--outdir", str(cartella), str(excel)],
+                    capture_output=True, text=True, timeout=180,
+                )
+                csv = (cartella / "tabellone.csv").read_text(encoding="utf-8")
+                self.assertIn("Tabellone dei docenti", csv)
+            return errori
 
     def test_il_controllo_si_accorge_delle_violazioni(self):
         # Un orario sbagliato apposta: il controllo deve trovarlo.

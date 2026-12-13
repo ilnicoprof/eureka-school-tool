@@ -179,3 +179,17 @@ ol.tre-passi {
 ul.punti-intro { padding-left: 1.2rem; margin: .3rem 0 1rem; }
 ul.punti-intro li { margin: .4rem 0; }
 @media (prefers-reduced-motion: reduce) { .tre-passi li { transform: none !important; } }
+
+/* 8 · Dopo FET: il tabellone dei docenti */
+table.tabellone { border-collapse: collapse; font-size: .78rem; margin-top: .8rem; }
+table.tabellone th, table.tabellone td {
+  border: 1px solid var(--riga); padding: .2rem .3rem; text-align: center; white-space: nowrap; min-width: 2.6rem;
+}
+table.tabellone thead th { background: var(--carta); position: sticky; top: 0; }
+table.tabellone tbody th { text-align: left; position: sticky; left: 0; background: var(--carta); z-index: 1; }
+table.tabellone .inizio-giorno { border-left: 2px solid var(--inchiostro); }
+table.tabellone td.mensa, .campione.mensa { background: #fff3c4; }
+table.tabellone tr.da-coprire th, table.tabellone tr.da-coprire td.lezione,
+table.tabellone tr.da-coprire td.mensa, .campione.da-coprire { background: #ffd9c2; }
+table.tabellone td.totale { font-weight: 700; }
+.campione { display: inline-block; width: .9rem; height: .9rem; border: 1px solid var(--riga); vertical-align: middle; }

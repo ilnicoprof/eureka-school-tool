@@ -94,6 +94,8 @@ che cosa sa gestire e che cosa serve. Poi le schede numerate, in ordine.
 7. **Esporta per FET**: l'elenco dei problemi da sistemare (il file non si scarica
    finché ce ne sono) e di quelli da guardare, poi il pulsante per scaricare il
    file `.fet`.
+8. **Dopo FET**: si carica il risultato di FET e si scarica il tabellone in Excel
+   (vedi sotto).
 
 ## Con FET
 
@@ -101,9 +103,35 @@ che cosa sa gestire e che cosa serve. Poi le schede numerate, in ordine.
    installarlo.
 2. *File → Apri* e scegli il file scaricato dalla pagina.
 3. *Orari → Genera* e poi *Avvia*.
-4. Gli orari per classe, per docente e complessivi sono pagine HTML nella
-   cartella dei risultati di FET (di solito *Documenti/fet-results*), pronte da
-   stampare.
+4. FET salva i risultati nella cartella *Documenti/fet-results*, in una cartella
+   con il nome del file. Ci sono anche gli orari in HTML di FET, ma per la scuola
+   conviene il passo successivo.
+
+## Dopo FET: il tabellone in Excel
+
+Nella scheda **8 · Dopo FET** si carica il file dei risultati che finisce con
+**`_data_and_timetable.fet`**. La pagina mostra il **tabellone dei docenti**: una
+riga per docente, una colonna per ogni ora della settimana, la classe in ogni
+casella. In fondo a ogni riga le ore di lezione e le ore buche; in giallo la
+mensa, in arancione la riga *Da coprire* con le ore senza docente (la mensa da
+assegnare). Nelle caselle:
+
+- `3A P`: la sigla dello spazio condiviso (qui P = Palestra), spiegata nella legenda;
+- `3A (c)`: con un altro docente nella stessa ora (compresenza, sostegno,
+  Religione con Alternativa);
+- `1A+2A`: classi insieme.
+
+Il pulsante **Scarica** crea un file Excel (`.xlsx`, si apre anche con LibreOffice
+e Fogli Google) con due fogli:
+
+- **Docenti**: il tabellone, con la prima colonna e le intestazioni bloccate e i
+  giorni separati da un bordo più marcato; si stampa in orizzontale;
+- **Classi**: l'orario di ogni classe (materia, docente, spazio), una classe per
+  pagina, pronto da appendere.
+
+Il risultato si legge nel browser e non si salva: per rivederlo basta caricarlo
+di nuovo. Il tabellone usa i dati scritti nel file mandato a FET, quindi va bene
+anche se nel frattempo la pagina è cambiata.
 
 Se FET non trova un orario, dice quale vincolo non riesce a rispettare: di solito
 si allenta una regola (un'ora buca in più) o una disponibilità.
@@ -114,6 +142,7 @@ nella pagina.
 
 ## Cosa non fa (ancora)
 
-- Non rilegge l'orario calcolato da FET: per ora si stampa da FET. Rileggerlo
-  servirà a passarlo a Sostituzioni e Residui.
+- Non passa ancora l'orario calcolato a Sostituzioni e Residui.
+- Non permette di ritoccare l'orario a mano (scambiare due ore): si fa in FET o
+  nel file Excel.
 - Non importa le cattedre da un foglio di calcolo: si inseriscono dal modulo.

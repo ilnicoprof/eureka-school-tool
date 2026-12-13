@@ -432,6 +432,28 @@ eccedenti. Il conto serve a chi riempie le cattedre, per vedere subito chi è
 completo; a FET non si passa, perché FET colloca le lezioni che riceve e il
 numero di ore di servizio non gli aggiunge nulla.
 
+## Orario: il ritorno da FET, in Excel
+
+Gli orari che FET stampa sono pensati per chi usa FET: tante pagine HTML, in
+parte in inglese, senza il tabellone che la scuola usa per le sostituzioni. Per
+questo la scheda *Dopo FET* rilegge il risultato e prepara il tabellone dei
+docenti e l'orario delle classi.
+
+- **Quale file.** FET salva `…_data_and_timetable.fet`: contiene i dati e, per
+  ogni attività, giorno, ora e aula assegnati (come «ora d'inizio preferita»). Il
+  file basta da solo: non serve che i dati nella pagina siano ancora uguali a
+  quelli mandati a FET, e non c'è rischio di abbinare un orario a dati cambiati.
+- **Excel senza librerie.** Un `.xlsx` è un archivio zip di file XML: la pagina
+  lo scrive da sola (`web/comune/xlsx.js`), senza compressione, che non serve per
+  file di pochi kB. Così non si carica codice da altri siti e i dati restano nel
+  browser. Il CSV sarebbe stato più semplice, ma perde bordi, intestazioni unite e
+  righe bloccate, e in Excel in italiano spesso rovina accenti e separatori.
+- **Verifica.** Nei test il risultato vero di fet-cl diventa un file Excel, che
+  Python apre come zip e controlla casella per casella contro l'orario di FET; se
+  c'è LibreOffice, si prova anche ad aprirlo lì.
+- **Il risultato non si salva** nella pagina: è un file che si ha già, e tenerlo
+  nel browser vorrebbe dire due copie dell'orario che possono divergere.
+
 ## Orario: solo gli spazi condivisi
 
 In una media quasi tutte le lezioni si fanno nell'aula della classe: dare un'aula
