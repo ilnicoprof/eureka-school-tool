@@ -19,3 +19,5 @@
   colleghi. Se servono nomi di alunni in esempi o test, solo iniziali puntate (es. "M. R.").
 - Prima di consegnare: `python -m unittest -v`.
 - Scelte di progetto e loro motivazioni: `docs/decisioni.md`.
+- Mini app decise ma non ancora iniziate (calendario, prenotazioni): `docs/prossime-mini-app.md`.
+  Non costruirle senza un via esplicito.

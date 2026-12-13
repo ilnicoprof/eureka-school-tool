@@ -15,6 +15,8 @@ propria copia e la configura con l'indirizzo del proprio sito.
 | **Sostituzioni** | pagina web che propone i sostituti a partire da orario, ore da recuperare e assenti; i dati restano nel browser ([guida](docs/sostituzioni.md)) | pronta (inserimento a mano; import da Excel in arrivo) |
 | **Residui** | pagina web per il singolo docente: dall'orario e dalla durata delle ore (es. 55 minuti) calcola i minuti da recuperare nella settimana e nell'anno, e tiene il conto dei recuperi; dall'orario di tutta la scuola, i residui di ogni docente ([guida](docs/residui.md)) | pronta |
 | **Eureka! Orario** *(works with FET)* | pagina web per chi fa l'orario: classi, docenti, cattedre, indisponibilità, compresenze, palestre e laboratori condivisi e regole scritte con le parole della scuola; controlla i conti e prepara il file per [FET](https://lalescu.ro/liviu/fet/), che calcola l'orario; poi rilegge il risultato e crea il tabellone dei docenti e l'orario delle classi in Excel ([guida](docs/orario.md)) | pronta (andata e ritorno con FET) |
+| **Calendario** | bot Telegram che ricorda gli impegni da Google Calendar e avvisa delle modifiche ([progetto](docs/prossime-mini-app.md)) | in progettazione |
+| **Prenotazioni** | bot Telegram per prenotare laboratori, aule e carrelli ([progetto](docs/prossime-mini-app.md)) | in progettazione |
 
 ## Iniziare in 5 passi
 
