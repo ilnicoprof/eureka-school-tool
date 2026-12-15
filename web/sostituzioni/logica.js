@@ -41,7 +41,7 @@ import {
 // esportata anche da qui per chi la usava già.
 export { leggiTabella, cellaImportata, interpretaOrario };
 
-export const VERSIONE = 3;
+export const VERSIONE = 4;
 
 export const GIORNI = ["lun", "mar", "mer", "gio", "ven", "sab"];
 
@@ -54,6 +54,10 @@ export const NOMI_GIORNI = {
 // impostazioni.criteri è l'ordine di priorità: si confronta il primo, a parità
 // il secondo, e così via. Ogni chiave è "più piccola = più indicato".
 export const CRITERI = {
+  uscita: {
+    etichetta: "Avrebbe avuto la classe in uscita didattica (è libero e già in servizio)",
+    chiave: (c) => (c.tipo === "uscita" ? 0 : 1),
+  },
   presenza: {
     etichetta: "Già a scuola (ora buca) prima di chi si ferma o deve entrare prima",
     chiave: (c) => ({ scuola: 0, dopo: 1, prima: 2 })[c.presenza],
@@ -120,7 +124,7 @@ export function impostazioniPredefinite() {
     },
     // Docenti di sostegno: "mai", "residui" (solo con ore da recuperare), "come-altri".
     sostegno: "residui",
-    criteri: ["residui", "presenza", "disposizione", "classe", "disciplina", "equita"],
+    criteri: ["uscita", "residui", "presenza", "disposizione", "classe", "disciplina", "equita"],
     // Nel foglio da affiggere si indica anche chi è assente? Di norma no.
     stampaAssente: false,
   };
@@ -421,6 +425,9 @@ export function normalizzaDati(grezzi) {
   if (!["mai", "residui", "come-altri"].includes(imp.sostegno)) imp.sostegno = "residui";
   imp.stampaAssente = Boolean(imp.stampaAssente);
   imp.criteri = (imp.criteri || []).filter((c, i, a) => c in CRITERI && a.indexOf(c) === i);
+  // Fino alla versione 3 il criterio delle uscite didattiche non c'era: lo si aggiunge
+  // in cima. Dopo, se chi organizza lo ha tolto, resta tolto.
+  if (!(Number(grezzi.versione) >= 4) && !imp.criteri.includes("uscita")) imp.criteri.unshift("uscita");
 
   // Fino alla versione 2 le ore da recuperare erano ore intere: diventano minuti.
   const inOre = !(Number(grezzi.versione) >= 3);
@@ -679,10 +686,8 @@ function candidati(dati, giorno, scoperta, stato) {
 
   // Chi dovrebbe entrare prima sta sempre in fondo: sul momento non lo si può
   // avvisare, quindi lo si propone solo se non c'è nessun altro.
-  // Chi ha la classe in uscita, invece, passa per primo: è a scuola, libero e già pagato.
   const criteri = [
     (c) => (c.presenza === "prima" ? 1 : 0),
-    (c) => (c.tipo === "uscita" ? 0 : 1),
     ...imp.criteri.map((k) => CRITERI[k].chiave),
   ];
   elenco.sort((a, b) => {

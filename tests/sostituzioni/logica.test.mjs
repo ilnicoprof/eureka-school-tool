@@ -226,7 +226,7 @@ test("normalizzazione di un backup", () => {
     impostazioni: { oreGiorno: "5", criteri: ["residui", "inventato", "residui"] },
     docenti: [{ nome: " A. B. ", residui: "3", orario: { lun: [" 2b ", "d"] } }],
   });
-  assert.deepEqual(dati.impostazioni.criteri, ["residui"]);
+  assert.deepEqual(dati.impostazioni.criteri, ["uscita", "residui"]);
   assert.equal(dati.docenti[0].nome, "A. B.");
   assert.equal(dati.docenti[0].residui, 180, "senza versione: erano ore, diventano minuti");
   assert.deepEqual(dati.docenti[0].orario.lun, ["2B", "D", "", "", ""]);
@@ -367,7 +367,7 @@ test("i dati della prima versione mantengono il comportamento di allora", () => 
   assert.deepEqual(dati.impostazioni.ammessi, { uscita: true, residui: true, disposizione: true, eccedenti: true });
   assert.equal(dati.impostazioni.presenza.dopo, false);
   assert.equal("oraDopo" in dati.impostazioni, false);
-  assert.deepEqual(dati.impostazioni.criteri, ["presenza", "disposizione", "residui"]);
+  assert.deepEqual(dati.impostazioni.criteri, ["uscita", "presenza", "disposizione", "residui"]);
 });
 
 // ---------------------------------------------------------------------------
@@ -705,7 +705,7 @@ test("backup della versione 2: ore intere diventano minuti", () => {
     storico: [{ n: 1, data: "2026-12-01", ora: 1, classe: "1A", assente: "d9", sostituto: "d1", tipo: "recupero" }],
     movimenti: [{ n: 2, data: "2026-11-01", docente: "d1", ore: 3, causale: "permesso breve" }],
   });
-  assert.equal(dati.versione, 3);
+  assert.equal(dati.versione, 4);
   assert.equal(dati.docenti[0].residui, 120);
   assert.equal(dati.storico[0].minuti, 60);
   assert.deepEqual([dati.movimenti[0].minuti, "ore" in dati.movimenti[0]], [180, false]);
@@ -760,4 +760,26 @@ test("le classi fuori sede delle versioni precedenti diventano un'uscita", () =>
   const dati = normalizzaDati({ versione: 3, docenti: [], giornata: { data: VENERDI, classiAssenti: ["3a", "3B"] } });
   assert.deepEqual(dati.giornata.uscite, [{ classi: ["3A", "3B"], ore: null, accompagnatori: [] }]);
   assert.ok(!("classiAssenti" in dati.giornata));
+});
+
+test("uscita: la priorità è un criterio che si può spostare o spegnere", () => {
+  const g = giornata([], { uscite: [{ classi: ["2A"], ore: [3, 4, 5], accompagnatori: ["d2"] }] });
+  // Di base F. P., che alla 5ª avrebbe la 2A, passa davanti a tutti.
+  const dati = datiEsempio();
+  assert.equal(dati.impostazioni.criteri[0], "uscita");
+  assert.equal(proponi(dati, g).ore[1].scelto.nome, "F. P.");
+  // Messo dopo il criterio "a disposizione", passa davanti S. T.
+  dati.impostazioni.criteri = ["disposizione", "uscita", "residui"];
+  const quinta = proponi(dati, g).ore[1];
+  assert.deepEqual(quinta.candidati.map((c) => c.nome).slice(0, 2), ["S. T.", "F. P."]);
+  // F. P. resta comunque proposto a titolo di "classe in uscita": non gli si scala niente.
+  assert.equal(quinta.candidati[1].tipo, "uscita");
+});
+
+test("il criterio delle uscite si aggiunge una volta sola ai dati vecchi", () => {
+  const vecchi = normalizzaDati({ versione: 3, docenti: [], impostazioni: { criteri: ["residui", "equita"] } });
+  assert.deepEqual(vecchi.impostazioni.criteri, ["uscita", "residui", "equita"]);
+  // Nei dati nuovi, se è stato tolto, resta tolto.
+  const nuovi = normalizzaDati({ versione: 4, docenti: [], impostazioni: { criteri: ["residui", "equita"] } });
+  assert.deepEqual(nuovi.impostazioni.criteri, ["residui", "equita"]);
 });

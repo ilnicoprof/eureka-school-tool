@@ -743,7 +743,7 @@ function disegnaImpostazioni() {
       <h2>Chi può essere proposto</h2>
       <p class="nota">Si propone chi in quell'ora non è in classe e ha almeno uno dei titoli spuntati.</p>
       <fieldset class="campo"><legend>Titoli</legend>
-        ${spunta("ammessi", "uscita", "In quell'ora avrebbe avuto una classe in uscita didattica (passa per primo, non scala ore)")}
+        ${spunta("ammessi", "uscita", "In quell'ora avrebbe avuto una classe in uscita didattica (non scala ore)")}
         ${spunta("ammessi", "residui", "Ha ore da recuperare (permessi brevi)")}
         ${spunta("ammessi", "disposizione", "È a disposizione in quell'ora, anche senza ore da recuperare")}
         ${spunta("ammessi", "eccedenti", "Ha dato la disponibilità a ore eccedenti (a pagamento)")}

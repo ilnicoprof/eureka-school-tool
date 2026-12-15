@@ -509,5 +509,10 @@ le classi fuori sede e gli accompagnatori tra gli assenti. Così lo strumento sa
 - quali ore degli accompagnatori coprire, solo nelle ore dell'uscita.
 
 Il titolo «classe in uscita» si può spegnere nelle impostazioni, come gli altri.
+La precedenza a chi ha la classe in uscita è un criterio dell'ordine come gli
+altri, primo di base: si può spostare (es. dopo «ha ore da recuperare») o
+spegnere, come deciso dal Collegio. Ai dati salvati prima di questa scelta
+(versione 3) il criterio si aggiunge in cima una volta sola: se poi lo si toglie,
+resta tolto.
 I dati delle versioni precedenti, con il solo elenco delle classi fuori sede,
 diventano un'uscita di un giorno intero senza accompagnatori.
