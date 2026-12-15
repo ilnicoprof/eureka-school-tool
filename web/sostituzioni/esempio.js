@@ -20,7 +20,7 @@ const DOCENTI = [
 export function datiEsempio() {
   const impostazioni = impostazioniPredefinite();
   // Nell'esempio sono attivi tutti i titoli, così si vedono tutti i casi.
-  impostazioni.ammessi = { residui: true, disposizione: true, eccedenti: true };
+  impostazioni.ammessi = { uscita: true, residui: true, disposizione: true, eccedenti: true };
   // Ore da 55 e da 65 minuti, mensa da 60. Le ore da recuperare sono in minuti.
   impostazioni.durate = [55, 55, 65, 55, 55, 65, 60, 55, 55];
   const docenti = DOCENTI.map((d, i) => {

@@ -495,3 +495,19 @@ l'orario prodotto rispetti ogni vincolo obbligatorio del file. Così si verifica
 che FET interpreti il file come intendiamo noi, e la prova si rifà in un attimo
 quando esce una versione nuova di FET. Senza `fet-cl` la prova si salta: il
 workflow dei test non installa nulla.
+
+## Sostituzioni: le uscite didattiche
+
+Un'uscita si descrive con classi, ore e accompagnatori, invece di segnare a mano
+le classi fuori sede e gli accompagnatori tra gli assenti. Così lo strumento sa:
+
+- quali lezioni non vanno coperte (quelle delle classi fuori);
+- quali docenti si liberano: in quelle ore sono in servizio e senza classe, quindi
+  sono i primi candidati, prima ancora di chi ha ore da recuperare. Non si scala
+  loro niente e non contano per il massimo giornaliero, che serve a non caricare
+  troppo chi lavora in più;
+- quali ore degli accompagnatori coprire, solo nelle ore dell'uscita.
+
+Il titolo «classe in uscita» si può spegnere nelle impostazioni, come gli altri.
+I dati delle versioni precedenti, con il solo elenco delle classi fuori sede,
+diventano un'uscita di un giorno intero senza accompagnatori.

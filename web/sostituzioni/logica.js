@@ -13,7 +13,11 @@
 //     storico: [{ n, data, ora, classe, assente, nomeAssente, sostituto,
 //                 nomeSostituto, tipo }],
 //     movimenti: [{ n, data, docente, nomeDocente, ore, causale }],
-//     giornata: { data, assenze: [{ docente, ore }], classiAssenti, sostegnoLiberi, scelte },
+//     giornata: { data, assenze: [{ docente, ore }], uscite, sostegnoLiberi, scelte },
+//       uscite: [{ classi: ["3A", "3B"], ore: null | [1, 2, ...], accompagnatori: [id] }]
+//       (ore null = tutta la giornata). Le lezioni delle classi in uscita non si
+//       coprono, gli accompagnatori mancano nelle ore dell'uscita e chi aveva
+//       lezione con quelle classi resta libero, a scuola: è il primo candidato.
 //     ultimoBackup: "2026-12-11" | null
 //   }
 //
@@ -77,6 +81,7 @@ export const CRITERI = {
 };
 
 export const TIPI = {
+  uscita: "classe in uscita",
   disposizione: "a disposizione",
   recupero: "recupero ore",
   eccedente: "ora eccedente",
@@ -99,6 +104,8 @@ export function impostazioniPredefinite() {
     tettoGiornaliero: 2,
     // Chi può essere proposto: basta uno dei titoli attivi.
     ammessi: {
+      // la sua classe è in uscita didattica: è in servizio e libero, non scala ore
+      uscita: true,
       residui: true,       // ha ore da recuperare
       disposizione: false, // è a disposizione in quell'ora, anche senza ore da recuperare
       eccedenti: false,    // ha dato la disponibilità a ore eccedenti
@@ -189,7 +196,20 @@ export function datiVuoti() {
 }
 
 export function giornataVuota(data) {
-  return { data, assenze: [], classiAssenti: [], sostegnoLiberi: [], scelte: {} };
+  return { data, assenze: [], uscite: [], sostegnoLiberi: [], scelte: {} };
+}
+
+// Le uscite didattiche della giornata, ripulite. Le "classi fuori sede" delle
+// versioni precedenti (un elenco di classi, tutto il giorno) diventano un'uscita.
+export function normalizzaUscite(giornata) {
+  const uscite = (Array.isArray(giornata?.uscite) ? giornata.uscite : []).map((u) => ({
+    classi: [...new Set((u.classi || []).map(normalizzaClasse).filter(Boolean))],
+    ore: Array.isArray(u.ore) && u.ore.length ? [...new Set(u.ore.map(Number))].sort((a, b) => a - b) : null,
+    accompagnatori: [...new Set((u.accompagnatori || []).map(String))],
+  }));
+  const vecchie = (giornata?.classiAssenti || []).map(normalizzaClasse).filter(Boolean);
+  if (vecchie.length) uscite.push({ classi: [...new Set(vecchie)], ore: null, accompagnatori: [] });
+  return uscite;
 }
 
 // ---------------------------------------------------------------------------
@@ -391,7 +411,7 @@ export function normalizzaDati(grezzi) {
   imp.presenza = { ...base.impostazioni.presenza, ...(vecchie.presenza || {}) };
   if (!vecchie.ammessi && "oraDopo" in vecchie) {
     // Dati della prima versione: valevano tutti e tre i titoli e l'ora dopo era un'opzione.
-    imp.ammessi = { residui: true, disposizione: true, eccedenti: true };
+    imp.ammessi = { uscita: true, residui: true, disposizione: true, eccedenti: true };
     imp.presenza.dopo = Boolean(vecchie.oraDopo);
     if (!imp.criteri.includes("presenza")) imp.criteri.unshift("presenza");
   }
@@ -426,6 +446,8 @@ export function normalizzaDati(grezzi) {
   });
 
   const giornata = { ...giornataVuota(oggi()), ...(grezzi.giornata || {}) };
+  giornata.uscite = normalizzaUscite(giornata);
+  delete giornata.classiAssenti;
   return {
     versione: VERSIONE,
     impostazioni: imp,
@@ -464,14 +486,26 @@ export function proponi(dati, giornata) {
   }
 
   const perId = new Map(dati.docenti.map((d) => [d.id, d]));
-  const classiAssenti = new Set((giornata.classiAssenti || []).map(normalizzaClasse));
+  const uscite = normalizzaUscite(giornata);
+  const nellOra = (u, ora) => u.ore === null || u.ore.includes(ora);
+  // La classe è fuori in quell'ora? Restituisce l'uscita, o niente.
+  const classeFuori = (classe, ora) => uscite.find((u) => nellOra(u, ora) && u.classi.includes(classe));
   const sostegnoLiberi = new Set(giornata.sostegnoLiberi || []);
 
   const assenze = new Map();
   for (const a of giornata.assenze || []) {
     if (perId.has(a.docente)) assenze.set(a.docente, a.ore && a.ore.length ? new Set(a.ore) : null);
   }
-  const assenteAllOra = (id, ora) => assenze.has(id) && (assenze.get(id) === null || assenze.get(id).has(ora));
+  // Gli accompagnatori mancano nelle ore dell'uscita (oltre a eventuali altre assenze).
+  const accompagna = new Map(); // id → uscite che accompagna
+  for (const u of uscite) {
+    for (const id of u.accompagnatori) {
+      if (perId.has(id)) accompagna.set(id, [...(accompagna.get(id) || []), u]);
+    }
+  }
+  const inUscitaAllOra = (id, ora) => (accompagna.get(id) || []).find((u) => nellOra(u, ora));
+  const assenteAllOra = (id, ora) =>
+    (assenze.has(id) && (assenze.get(id) === null || assenze.get(id).has(ora))) || Boolean(inUscitaAllOra(id, ora));
 
   // Situazione di partenza: sostituzioni già confermate.
   const mese = giornata.data.slice(0, 7);
@@ -495,14 +529,15 @@ export function proponi(dati, giornata) {
   // Le ore di sostegno di un docente assente non si coprono: in classe c'è
   // comunque il docente curricolare.
   const scoperte = [];
-  for (const [id] of assenze) {
+  for (const id of new Set([...assenze.keys(), ...accompagna.keys()])) {
     const d = perId.get(id);
     if (d.sostegno) continue;
     for (let ora = 1; ora <= imp.oreGiorno; ora++) {
       const v = cella(d, giorno, ora);
       if (!v || v === "D" || !assenteAllOra(id, ora)) continue;
-      if (classiAssenti.has(v)) continue;
-      scoperte.push({ ora, classe: v, assente: d });
+      if (classeFuori(v, ora)) continue;
+      const uscita = inUscitaAllOra(id, ora);
+      scoperte.push({ ora, classe: v, assente: d, inUscita: uscita ? uscita.classi.join(", ") : "" });
     }
   }
   scoperte.sort((a, b) => a.ora - b.ora || confrontaTesto(a.classe, b.classe));
@@ -513,6 +548,7 @@ export function proponi(dati, giornata) {
     const voce = {
       chiave, ora: s.ora, classe: s.classe,
       assente: s.assente.id, nomeAssente: s.assente.nome,
+      inUscita: s.inUscita, // classi che l'assente accompagna in uscita, se è per questo
       candidati: [], scelto: null, confermata: false,
     };
     risultato.ore.push(voce);
@@ -528,7 +564,7 @@ export function proponi(dati, giornata) {
     }
 
     voce.candidati = candidati(dati, giorno, s, {
-      assenteAllOra, occupati, nelGiorno, nelMese, residui, classiAssenti, sostegnoLiberi,
+      assenteAllOra, occupati, nelGiorno, nelMese, residui, classeFuori, sostegnoLiberi,
     });
 
     let scelto = voce.candidati[0] || null;
@@ -576,18 +612,17 @@ function candidati(dati, giorno, scoperta, stato) {
     if (c.id === assente.id || stato.assenteAllOra(c.id, ora)) continue;
     if (stato.occupati.has(`${c.id}|${ora}`)) continue;
     const fatte = stato.nelGiorno.get(c.id) || 0;
-    if (imp.tettoGiornaliero > 0 && fatte >= imp.tettoGiornaliero) continue;
 
     // In quell'ora il docente è libero? E dove si trova?
     const v = cella(c, giorno, ora);
     let disposizione = false;
     let presenza = "scuola";
     let nota = "";
+    let classeInUscita = "";
     if (v === "D") {
       disposizione = true;
-    } else if (v && stato.classiAssenti.has(v)) {
-      disposizione = true;
-      nota = `la sua classe ${v} è fuori sede`;
+    } else if (v && stato.classeFuori(v, ora)) {
+      classeInUscita = v;
     } else if (v && c.sostegno && stato.sostegnoLiberi.has(c.id)) {
       nota = "alunno seguito assente";
     } else if (v) {
@@ -615,19 +650,24 @@ function candidati(dati, giorno, scoperta, stato) {
     }
 
     // A che titolo può sostituire: il primo dei titoli ammessi che possiede.
+    // Chi ha la classe in uscita è in servizio comunque: vale anche per il sostegno.
     const residui = stato.residui.get(c.id) || 0;
     if (c.sostegno && imp.sostegno === "mai") continue;
     const ammessi = c.sostegno && imp.sostegno === "residui"
-      ? { residui: true, disposizione: false, eccedenti: false }
+      ? { uscita: imp.ammessi.uscita, residui: true, disposizione: false, eccedenti: false }
       : imp.ammessi;
     let tipo;
-    if (ammessi.disposizione && disposizione) tipo = "disposizione";
+    if (ammessi.uscita && classeInUscita) tipo = "uscita";
+    else if (ammessi.disposizione && disposizione) tipo = "disposizione";
     else if (ammessi.residui && residui > 0) tipo = "recupero";
     else if (ammessi.eccedenti && c.eccedenti) tipo = "eccedente";
     else continue;
+    // Il tetto giornaliero vale per il lavoro in più: chi ha la classe in uscita
+    // copre ore in cui è comunque in servizio.
+    if (tipo !== "uscita" && imp.tettoGiornaliero > 0 && fatte >= imp.tettoGiornaliero) continue;
 
     const info = {
-      id: c.id, nome: c.nome, tipo, nota, residui, presenza, disposizione,
+      id: c.id, nome: c.nome, tipo, nota, residui, presenza, disposizione, classeInUscita,
       stessaClasse: insegnaIn(c, classe),
       stessaDisciplina: stessoTesto(c.disciplina, assente.disciplina),
       sostituzioniMese: stato.nelMese.get(c.id) || 0,
@@ -639,7 +679,12 @@ function candidati(dati, giorno, scoperta, stato) {
 
   // Chi dovrebbe entrare prima sta sempre in fondo: sul momento non lo si può
   // avvisare, quindi lo si propone solo se non c'è nessun altro.
-  const criteri = [(c) => (c.presenza === "prima" ? 1 : 0), ...imp.criteri.map((k) => CRITERI[k].chiave)];
+  // Chi ha la classe in uscita, invece, passa per primo: è a scuola, libero e già pagato.
+  const criteri = [
+    (c) => (c.presenza === "prima" ? 1 : 0),
+    (c) => (c.tipo === "uscita" ? 0 : 1),
+    ...imp.criteri.map((k) => CRITERI[k].chiave),
+  ];
   elenco.sort((a, b) => {
     for (const chiave of criteri) {
       const d = chiave(a) - chiave(b);
@@ -656,7 +701,8 @@ function candidati(dati, giorno, scoperta, stato) {
 function etichette(c, classe) {
   const e = [];
   const aggiungi = (testo, genere) => e.push({ testo, genere });
-  if (c.residui > 0) aggiungi(`${formattaMinuti(c.residui)} da recuperare`, "titolo");
+  if (c.tipo === "uscita") aggiungi(`la sua ${c.classeInUscita} è in uscita`, "titolo");
+  if (c.residui > 0 && c.tipo !== "uscita") aggiungi(`${formattaMinuti(c.residui)} da recuperare`, "titolo");
   if (c.disposizione) aggiungi("a disposizione", "titolo");
   if (c.tipo === "eccedente") aggiungi("ore eccedenti", "titolo");
   if (c.nota) aggiungi(c.nota, c.presenza === "scuola" ? "scuola" : c.presenza);
@@ -770,7 +816,7 @@ export function registroDocente(dati, id) {
     voci.push({ n: m.n, data: m.data, genere: "movimento", descrizione: m.causale, delta: m.minuti });
   }
   // aggiunte e recuperati sono minuti; gli altri sono numeri di sostituzioni.
-  const totali = { disposizione: 0, recupero: 0, eccedente: 0, sostituzioni: 0, aggiunte: 0, recuperati: 0 };
+  const totali = { uscita: 0, disposizione: 0, recupero: 0, eccedente: 0, sostituzioni: 0, aggiunte: 0, recuperati: 0 };
   for (const s of dati.storico) {
     if (s.sostituto !== id) continue;
     totali[s.tipo] = (totali[s.tipo] || 0) + 1;
@@ -810,7 +856,7 @@ export function riepilogoMese(dati, mese) {
   for (const s of dati.storico) {
     if (s.data.slice(0, 7) !== mese) continue;
     const r = righe.get(s.sostituto) || {
-      id: s.sostituto, nome: s.nomeSostituto, disposizione: 0, recupero: 0, eccedente: 0, totale: 0,
+      id: s.sostituto, nome: s.nomeSostituto, uscita: 0, disposizione: 0, recupero: 0, eccedente: 0, totale: 0,
       minuti: 0, // minuti recuperati
     };
     r[s.tipo] = (r[s.tipo] || 0) + 1;

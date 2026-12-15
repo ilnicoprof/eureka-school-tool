@@ -21,6 +21,25 @@ button.ora {
 button.ora.attiva { background: var(--rosso); color: var(--rosso-testo); }
 .assenti .icona { margin-left: auto; }
 
+.uscite { list-style: none; padding: 0; margin: .4rem 0 0; display: grid; gap: 12px; }
+.uscite > li {
+  display: grid; gap: .5rem; padding: 10px 14px; border: 2px dashed var(--inchiostro); border-radius: 14px;
+  background: color-mix(in srgb, var(--verde) 18%, var(--biglietto));
+}
+.uscite .campo { margin: 0; }
+.riga-uscita { display: flex; align-items: flex-end; gap: 1rem; }
+.riga-uscita .campo { flex: 1; max-width: 22rem; }
+.riga-uscita .icona { margin-left: auto; }
+.uscite .ore, .uscite .accompagnatori { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-top: .2rem; }
+.uscite .ore + .nota { display: block; margin-top: .2rem; }
+.uscite .chip {
+  display: inline-flex; align-items: center; gap: .2rem; padding: 0 2px 0 10px; font-weight: 800;
+  border: 2px solid var(--inchiostro); border-radius: 999px; background: var(--biglietto);
+}
+.uscite .chip .icona { padding: 0 6px; box-shadow: none; }
+.uscite select { width: auto; }
+.uscite p.nota { margin: 0; }
+
 .ore-scoperte { display: grid; gap: 16px; }
 .ora-scoperta {
   border: 2px solid var(--inchiostro); border-radius: 16px; padding: 12px 14px;
