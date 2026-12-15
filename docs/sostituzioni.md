@@ -140,8 +140,8 @@ proposta riporta il motivo in una frase, così si vede quale regola l'ha decisa.
 Tra gli altri, chi ha almeno uno dei *titoli* spuntati:
 
 - in quell'ora avrebbe avuto una classe che è in uscita didattica: **attivo di base**.
-  Passa davanti a tutti, non scala ore da recuperare (è comunque in servizio) e
-  non conta per il massimo giornaliero;
+  Non scala ore da recuperare (è comunque in servizio) e non conta per il massimo
+  giornaliero. Di base passa davanti a tutti: vedi l'ordine qui sotto;
 - ha ore da recuperare (permessi brevi): **attivo di base**;
 - è a disposizione in quell'ora, anche senza ore da recuperare;
 - ha dato la disponibilità a ore eccedenti (a pagamento).
@@ -166,14 +166,15 @@ come libero nella scheda Giornata.
 Le ore di sostegno di un docente assente non si coprono: in classe c'è il docente
 curricolare.
 
-**In che ordine.** Prima chi ha la classe in uscita; poi, tra gli altri, di base:
+**In che ordine.** Tra chi può essere proposto, di base:
 
-1. con ore da recuperare, prima chi ne ha di più;
-2. già a scuola (ora buca), prima di chi si ferma o deve entrare apposta;
-3. a disposizione in quell'ora;
-4. insegna in quella classe;
-5. insegna la stessa disciplina dell'assente;
-6. ha fatto meno sostituzioni nel mese;
+1. avrebbe avuto la classe in uscita didattica (è libero e già in servizio);
+2. con ore da recuperare, prima chi ne ha di più;
+3. già a scuola (ora buca), prima di chi si ferma o deve entrare apposta;
+4. a disposizione in quell'ora;
+5. insegna in quella classe;
+6. insegna la stessa disciplina dell'assente;
+7. ha fatto meno sostituzioni nel mese;
 
 per ultimo l'ordine alfabetico. Si guarda il primo criterio, a parità il secondo, e
 così via. L'ordine si cambia con le frecce, e un criterio si può disattivare. Così
