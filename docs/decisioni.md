@@ -516,3 +516,19 @@ spegnere, come deciso dal Collegio. Ai dati salvati prima di questa scelta
 resta tolto.
 I dati delle versioni precedenti, con il solo elenco delle classi fuori sede,
 diventano un'uscita di un giorno intero senza accompagnatori.
+
+## Sostituzioni: l'orario direttamente dal file di FET
+
+Il tabellone Excel della scheda *Dopo FET* si potrebbe copiare e incollare
+nell'importazione dell'orario, ma porta con sé titolo, legenda, la riga «Da
+coprire» e le sigle delle aule, che finirebbero tra i docenti o nelle classi.
+Si legge invece il file `…_data_and_timetable.fet`, con la stessa funzione della
+mini app Orario (`web/orario/risultato.js`, importata da Sostituzioni): classi e
+materie vi sono scritte senza ambiguità.
+
+FET non distingue il sostegno dalla compresenza: per lui è un secondo docente
+nella lezione. La regola «mai da solo, e sempre insieme al titolare di quella
+materia» riconosce il sostegno senza confonderlo con Religione e Alternativa,
+che sono sempre in coppia ma nessuno dei due è titolare dell'altro. È solo una
+proposta: le spunte si cambiano prima di importare. Il sostegno resta escluso di
+base perché il suo orario di solito si decide dopo FET.

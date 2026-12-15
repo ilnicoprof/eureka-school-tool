@@ -332,6 +332,120 @@ export function applicaOrario(dati, importati, oreGiorno = dati.impostazioni.ore
   return { dati: nuovi, aggiornati, aggiunti };
 }
 
+// ---------------------------------------------------------------------------
+// Orario dal file di FET
+//
+// Si parte dal risultato già letto da web/orario/risultato.js (leggiRisultato
+// del file «…_data_and_timetable.fet»): giorni e ore come nomi, attività con
+// docenti, materia, classi, durata e posizione. Ne esce lo stesso formato di
+// interpretaOrario, più per ogni docente la disciplina e se è di materia.
+//
+// FET non sa chi è di sostegno: per lui è solo un secondo docente nella lezione,
+// come la compresenza o Religione con Alternativa. Si considera «probabilmente
+// di sostegno» chi non fa mai lezione da solo e in ogni sua lezione è insieme a
+// chi quella materia la insegna da solo altrove (il titolare), oppure chi ha una
+// materia che si chiama «Sostegno». Religione e Alternativa, sempre in coppia
+// tra loro, restano quindi docenti di materia.
+
+const GIORNI_FET = {
+  lun: "lun", mon: "lun", mar: "mar", tue: "mar", mer: "mer", wed: "mer",
+  gio: "gio", thu: "gio", ven: "ven", fri: "ven", sab: "sab", sat: "sab",
+};
+const MATERIA_DISPOSIZIONE = /disposizione|potenziamento/i;
+
+export function orarioDaFet(risultato, impostazioni) {
+  const r = risultato;
+  const avvisi = [...(r.avvisi || [])];
+  const giorni = r.giorni.map((nome, i) => GIORNI_FET[String(nome).trim().toLowerCase().slice(0, 3)] ?? GIORNI[i] ?? null);
+  const fuori = r.giorni.filter((_, i) => !giorni[i] || !impostazioni.giorni.includes(giorni[i]));
+  if (fuori.length) {
+    avvisi.push(`${fuori.join(", ")}: non è tra i giorni di lezione impostati, le sue ore sono state ignorate.`);
+  }
+  const oreGiorno = Math.min(12, Math.max(impostazioni.oreGiorno, r.ore.length));
+  if (r.ore.length > 12) avvisi.push("Il file ha più di 12 ore al giorno: ho letto le prime 12.");
+  if (oreGiorno > impostazioni.oreGiorno) {
+    avvisi.push(`Il file arriva alla ${oreGiorno}ª ora: le ore al giorno passano da ${impostazioni.oreGiorno} a ${oreGiorno}.`);
+  }
+  const pause = impostazioni.intervalli?.length || 0;
+
+  const docenti = new Map();
+  const docente = (nome) => {
+    if (!docenti.has(nome)) {
+      const orario = {}, intervalli = {};
+      for (const g of GIORNI) { orario[g] = Array(oreGiorno).fill(""); intervalli[g] = Array(pause).fill(""); }
+      docenti.set(nome, { nome, orario, intervalli, materie: new Map(), lezioni: [] });
+    }
+    return docenti.get(nome);
+  };
+  for (const nome of r.docenti) docente(nome);
+
+  const diMensa = (a) => /^mensa$/i.test(a.materia.trim());
+  const diDisposizione = (a) => MATERIA_DISPOSIZIONE.test(a.materia);
+  // Chi insegna ogni materia da solo, almeno in una lezione.
+  const titolari = new Map();
+  for (const a of r.attivita) {
+    if (a.docenti.length !== 1 || diMensa(a) || diDisposizione(a)) continue;
+    if (!titolari.has(a.materia)) titolari.set(a.materia, new Set());
+    titolari.get(a.materia).add(a.docenti[0]);
+  }
+
+  let sovrapposte = 0;
+  for (const a of r.attivita) {
+    if (a.giorno === null) continue;
+    const g = giorni[a.giorno];
+    if (!g || !impostazioni.giorni.includes(g)) continue;
+    const disposizione = diDisposizione(a);
+    const valore = disposizione ? "D" : a.classi.map(normalizzaClasse).filter(Boolean).join("+");
+    if (!valore) continue;
+    for (const nome of a.docenti) {
+      const d = docente(nome);
+      if (!diMensa(a) && !disposizione) {
+        d.lezioni.push(a);
+        d.materie.set(a.materia, (d.materie.get(a.materia) || 0) + a.durata);
+      }
+      for (let k = 0; k < a.durata; k++) {
+        const ora = a.ora + k;
+        if (ora >= oreGiorno) continue;
+        if (d.orario[g][ora] && d.orario[g][ora] !== valore) sovrapposte++;
+        else d.orario[g][ora] = valore;
+      }
+    }
+  }
+  if (sovrapposte) {
+    avvisi.push(`${sovrapposte} ${sovrapposte === 1 ? "ora ha" : "ore hanno"} due lezioni per lo stesso docente: ho tenuto la prima.`);
+  }
+
+  const elenco = [...docenti.values()].map((d) => {
+    const sostegno = [...d.materie.keys()].some((m) => /sostegno/i.test(m)) || (d.lezioni.length > 0
+      && d.lezioni.every((a) => a.docenti.length > 1
+        && a.docenti.some((x) => x !== d.nome && titolari.get(a.materia)?.has(x))));
+    // La disciplina: la materia con più ore, contando prima quelle fatte da solo.
+    const daSolo = new Map();
+    for (const a of d.lezioni) if (a.docenti.length === 1) daSolo.set(a.materia, (daSolo.get(a.materia) || 0) + a.durata);
+    const conta = daSolo.size ? daSolo : d.materie;
+    const disciplina = sostegno ? "Sostegno"
+      : [...conta.entries()].sort((x, y) => y[1] - x[1] || confrontaTesto(x[0], y[0]))[0]?.[0] || "";
+    return { nome: d.nome, orario: d.orario, intervalli: d.intervalli, disciplina, sostegno };
+  }).filter((d) => GIORNI.some((g) => d.orario[g].some(Boolean)))
+    .sort((a, b) => confrontaTesto(a.nome, b.nome));
+  return { docenti: elenco, avvisi, oreGiorno };
+}
+
+// Applica l'orario letto da FET ai docenti scelti: come applicaOrario, ma la
+// sorveglianza degli intervalli già scritta resta (FET non la conosce), e ai
+// docenti senza disciplina si mette quella del file. I nuovi docenti di
+// sostegno vengono segnati come tali.
+export function applicaOrarioFet(dati, importati, oreGiorno) {
+  const senzaIntervalli = importati.map(({ intervalli, ...d }) => d);
+  const esito = applicaOrario(dati, senzaIntervalli, oreGiorno);
+  for (const imp of importati) {
+    const d = trovaPerNome(esito.dati, imp.nome);
+    if (!d.disciplina) d.disciplina = imp.disciplina;
+    if (esito.aggiunti.includes(d.nome) && imp.sostegno) d.sostegno = true;
+  }
+  return esito;
+}
+
 // Applica le ore da recuperare importate: il saldo di ciascun docente diventa
 // quello indicato, e la differenza resta nel registro come movimento. I nomi
 // che non corrispondono a nessun docente sono restituiti a parte.

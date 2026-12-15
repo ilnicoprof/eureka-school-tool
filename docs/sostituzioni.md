@@ -34,10 +34,11 @@ questo serve il backup.
    *Intervallo dopo le ore* (di partenza `2, 4`) aggiunge all'orario di ogni docente
    una riga *intervallo* dove scrivere la classe o il luogo che sorveglia. Per ora è
    solo un promemoria: le proposte di sostituzione non la usano.
-2. Scheda **Docenti e orario**, riquadro *Importa da Excel o da file*. Ci sono tre
-   modi, da scegliere con i bottoni in alto; in tutti si copia la tabella da Excel
-   (o da un foglio Google) e la si incolla, oppure si carica un file CSV o di testo.
-   Sotto la casella compare un'anteprima di quello che verrà importato.
+2. Scheda **Docenti e orario**, riquadro *Importa da Excel o da file*. Ci sono quattro
+   modi, da scegliere con i bottoni in alto. In tre si copia la tabella da Excel
+   (o da un foglio Google) e la si incolla, oppure si carica un file CSV o di testo;
+   sotto la casella compare un'anteprima di quello che verrà importato. Il quarto,
+   *Orario da FET*, legge direttamente il file di FET.
    - **Elenco dei docenti**: un nome per riga. Se si copiano più colonne, l'ordine
      è **nome · disciplina · ore da recuperare**; le ultime due sono facoltative.
      Una riga di intestazione viene saltata, i nomi già presenti pure, e chi ha
@@ -52,6 +53,26 @@ questo serve il backup.
      Nelle caselle la classe; `D`, `Disp` o `Pot` per le ore a disposizione; vuota
      se il docente è libero. Testo dopo la classe (es. `1A LET`) viene ignorato.
      I docenti già presenti vengono aggiornati, gli altri aggiunti.
+   - **Orario da FET**: si sceglie il file che finisce con
+     `_data_and_timetable.fet`, che FET salva nella cartella dei risultati (di
+     solito *Documenti › fet-results › timetables › nome dell'orario*). È lo stesso
+     file che legge la scheda *Dopo FET* della mini app Orario. Compare l'elenco dei
+     docenti con la disciplina, chi è già presente e chi è nuovo; si tolgono o
+     aggiungono le spunte e si importa.
+     - Di base sono spuntati i **docenti di materia**. Chi in FET non fa mai lezione
+       da solo ed è sempre insieme al titolare di quella materia è segnato
+       «probabilmente di sostegno» e resta escluso: il suo orario si inserisce a
+       mano o con il modello. Religione e Alternativa, sempre in coppia tra loro,
+       restano docenti di materia. Se lo si spunta comunque, entra con la spunta
+       *sostegno*.
+     - Due classi insieme diventano `1A+2A`; le aule non entrano; la mensa con
+       la classe conta come la classe; un'attività chiamata *Disposizione* o
+       *Potenziamento* diventa `D`.
+     - Chi c'è già riceve solo il nuovo orario: ore da recuperare, registro,
+       spunte, disciplina e sorveglianza degli intervalli restano. Ai nuovi si
+       mette la disciplina con più ore.
+     - FET di solito non conosce le ore a disposizione né la sorveglianza: vanno
+       aggiunte a mano dopo.
    - **Ore da recuperare**: due colonne, **docente · ore**, in ore e minuti: `1:50`,
      `55 min`, `1 h 50`; un numero da solo sono ore (`2` = due ore). Il valore diventa il
      saldo del docente e la variazione resta nel suo registro. I nomi che non
