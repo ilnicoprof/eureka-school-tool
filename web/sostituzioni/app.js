@@ -7,8 +7,9 @@ import {
   nuovoDocente, giornoDaData, oggi, proponi, conferma, annullaGiornata, riepilogoMese,
   annullaSostituzione, registraMovimento, eliminaMovimento, registroDocente, riepilogoDocenti,
   nomeOra, normalizzaIntervalli, durataOra, leggiMinuti, formattaMinuti, minutiInOre, interpretaElenco, aggiungiDocenti, interpretaOrario, interpretaResidui,
-  applicaOrario, applicaResidui, modelloOrario, modelloResidui,
+  applicaOrario, applicaResidui, modelloOrario, modelloResidui, orarioDaFet, applicaOrarioFet,
 } from "./logica.js?v=__VERSIONE__";
+import { leggiRisultato } from "../orario/risultato.js?v=__VERSIONE__";
 import { datiEsempio } from "./esempio.js?v=__VERSIONE__";
 
 const CHIAVE = "eureka-sostituzioni";
@@ -23,6 +24,8 @@ let modoImport = "elenco";
 let testoImport = "";
 let esitoImport = "";
 let importAperto = null; // null: aperto solo finché non ci sono docenti
+// Orario letto dal file di FET, in attesa di conferma: { file, docenti, avvisi, oreGiorno, scelti }.
+let fetLetto = null;
 let meseStorico = oggi().slice(0, 7);
 let messaggio = "";
 
@@ -520,6 +523,14 @@ const MODI_IMPORT = {
     bottone: "Importa l'orario",
     modello: "modello-orario",
   },
+  fet: {
+    titolo: "Orario da FET",
+    spiega: `L'orario calcolato da FET, preso direttamente dal suo file: classi, mensa e pomeriggio
+      compresi. Di base si importano i <b>docenti di materia</b>: chi in FET compare solo insieme
+      a un collega titolare (di solito il sostegno) resta escluso, e il suo orario lo inserisci
+      a mano o con il modello. Chi c'è già riceve il nuovo orario; ore da recuperare, registro
+      e spunte restano come sono.`,
+  },
   residui: {
     titolo: "Ore da recuperare",
     spiega: `Una riga per docente: <b>nome · ore da recuperare</b>, in ore e minuti (<b>1:50</b>,
@@ -551,16 +562,17 @@ function anteprimaImport() {
 
 function disegnaImporta() {
   const m = MODI_IMPORT[modoImport];
-  const aperto = importAperto ?? (!dati.docenti.length || testoImport || esitoImport);
+  const aperto = importAperto ?? (!dati.docenti.length || testoImport || esitoImport || fetLetto);
   $("#importa-docenti").innerHTML = `
     <details class="pannello importa" ${aperto ? "open" : ""}>
       <summary><h2>Importa da Excel o da file</h2>
-        <span class="nota-mano">elenco dei docenti, orario, ore da recuperare</span></summary>
+        <span class="nota-mano">elenco dei docenti, orario (anche da FET), ore da recuperare</span></summary>
       <div class="modi" role="group" aria-label="Cosa importare">
         ${Object.entries(MODI_IMPORT).map(([k, v]) => `<button type="button" class="chip"
           data-azione="modo-import" data-modo="${k}" aria-pressed="${k === modoImport}">${v.titolo}</button>`).join("")}
       </div>
       <p class="nota">${m.spiega}</p>
+      ${modoImport === "fet" ? corpoImportaFet() : `
       <textarea rows="7" data-input="import" placeholder="${esc(m.esempio.replace(/\t/g, "    "))}"
         aria-label="${esc(m.titolo)} da importare">${esc(testoImport)}</textarea>
       <p class="nota" id="anteprima-import">${esc(anteprimaImport())}</p>
@@ -569,10 +581,54 @@ function disegnaImporta() {
         <label class="bottone secondario">Carica un file CSV o di testo
           <input type="file" accept=".csv,.txt,text/csv,text/plain" data-cambia="import-file" hidden></label>
         ${m.modello ? `<button type="button" class="secondario" data-azione="${m.modello}">Scarica il modello da compilare</button>` : ""}
-      </div>
+      </div>`}
       ${esitoImport ? `<p class="successo">${esc(esitoImport)}</p>` : ""}
     </details>`;
   esitoImport = "";
+}
+
+function corpoImportaFet() {
+  const scegli = `<label class="bottone ${fetLetto ? "secondario" : ""}">${fetLetto ? "Scegli un altro file" : "Scegli il file di FET"}
+    <input type="file" accept=".fet" data-cambia="import-fet" hidden></label>`;
+  const quale = `<p class="nota"><i>Il file da scegliere è quello che finisce con <b>_data_and_timetable.fet</b>:
+    FET lo salva nella cartella dei risultati, di solito Documenti › fet-results › timetables ›
+    nome dell'orario. Non serve altro: né il tabellone Excel né i file HTML.</i></p>`;
+  if (!fetLetto) return `${quale}<div class="azioni">${scegli}</div>`;
+  const { docenti, avvisi, scelti } = fetLetto;
+  const presente = (nome) => dati.docenti.some((x) => x.nome.toLowerCase() === nome.toLowerCase());
+  const n = docenti.filter((d) => scelti.has(d.nome)).length;
+  return `${quale}
+    <p class="nota">Dal file <b>${esc(fetLetto.file)}</b>: ${docenti.length} docenti con un orario.
+      Togli o aggiungi la spunta, poi importa.</p>
+    ${avvisi.map((a) => `<p class="avviso">${esc(a)}</p>`).join("")}
+    <ul class="elenco-fet">${docenti.map((d) => `<li>
+      <label class="spunta"><input type="checkbox" data-cambia="fet-scelto" value="${esc(d.nome)}"
+        ${scelti.has(d.nome) ? "checked" : ""}> <b>${esc(d.nome)}</b>
+        <span class="nota">${esc(d.disciplina)}</span></label>
+      <span class="et ${presente(d.nome) ? "et-scuola" : "et-info"}">${presente(d.nome) ? "già presente: aggiorno l'orario" : "nuovo"}</span>
+      ${d.sostegno ? `<span class="et et-dopo">probabilmente di sostegno</span>` : ""}
+    </li>`).join("")}</ul>
+    <div class="azioni">
+      <button type="button" data-azione="importa-fet" ${n ? "" : "disabled"}>Importa l'orario di ${n} ${n === 1 ? "docente" : "docenti"}</button>
+      ${scegli}
+      <button type="button" class="secondario" data-azione="annulla-fet">Annulla</button>
+    </div>`;
+}
+
+function importaFet() {
+  const scelti = fetLetto.docenti.filter((d) => fetLetto.scelti.has(d.nome));
+  if (!scelti.length) return;
+  const presenti = scelti.filter((d) => dati.docenti.some((x) => x.nome.toLowerCase() === d.nome.toLowerCase())).length;
+  const docenti = (n) => `${n} ${n === 1 ? "docente" : "docenti"}`;
+  if (presenti && !confirm(`Sostituisco l'orario di ${docenti(presenti)} già ${presenti === 1 ? "presente" : "presenti"}? `
+    + "Ore da recuperare, registro e spunte restano come sono.")) return;
+  const esito = applicaOrarioFet(dati, scelti, fetLetto.oreGiorno);
+  dati = esito.dati;
+  esitoImport = `Orario da FET importato: ${docenti(esito.aggiornati.length)} ${esito.aggiornati.length === 1 ? "aggiornato" : "aggiornati"}, `
+    + `${esito.aggiunti.length} ${esito.aggiunti.length === 1 ? "aggiunto" : "aggiunti"}. `
+    + "Se FET non le conosceva, aggiungi a mano le ore a disposizione (D) e la sorveglianza degli intervalli.";
+  fetLetto = null;
+  salva(); disegna();
 }
 
 function importa() {
@@ -942,6 +998,8 @@ const azioni = {
     disegna();
   },
   importa,
+  "importa-fet": importaFet,
+  "annulla-fet"() { fetLetto = null; disegna(); },
   "modello-orario"() { scaricaCsv(`modello-orario-${oggi()}.csv`, modelloOrario(dati)); },
   "modello-residui"() { scaricaCsv(`modello-ore-da-recuperare-${oggi()}.csv`, modelloResidui(dati)); },
   "apri-registro"(b) {
@@ -1031,6 +1089,29 @@ const modifiche = {
       docente: d.id, minuti: nuovo - d.residui, data: oggi(), causale: "correzione manuale",
     }).dati;
     salva(); disegna();
+  },
+  "import-fet"(el) {
+    const file = el.files[0];
+    el.value = "";
+    if (!file) return;
+    const lettore = new FileReader();
+    lettore.onload = () => {
+      try {
+        const letto = orarioDaFet(leggiRisultato(String(lettore.result)), dati.impostazioni);
+        if (!letto.docenti.length) throw new Error("Nel file non ho trovato docenti con un orario.");
+        fetLetto = { file: file.name, ...letto, scelti: new Set(letto.docenti.filter((d) => !d.sostegno).map((d) => d.nome)) };
+      } catch (e) {
+        alert(e.message);
+        fetLetto = null;
+      }
+      disegna();
+    };
+    lettore.readAsText(file);
+  },
+  "fet-scelto"(el) {
+    if (el.checked) fetLetto.scelti.add(el.value);
+    else fetLetto.scelti.delete(el.value);
+    disegna();
   },
   "import-file"(el) {
     const file = el.files[0];
