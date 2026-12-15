@@ -148,7 +148,8 @@ function disegnaGiornata() {
   const g = dati.giornata;
   const giorno = giornoDaData(g.data);
   const risultato = proponi(dati, g);
-  const presenti = ordinati().filter((d) => !g.assenze.some((a) => a.docente === d.id));
+  const presenti = ordinati().filter((d) => !g.assenze.some((a) => a.docente === d.id)
+    && !g.uscite.some((u) => u.accompagnatori.includes(d.id)));
   const sostegno = ordinati().filter((d) => d.sostegno);
   const confermate = risultato.ore.filter((o) => o.confermata).length;
   const daConfermare = risultato.ore.filter((o) => !o.confermata && o.scelto).length;
@@ -168,20 +169,22 @@ function disegnaGiornata() {
       ${g.assenze.length ? `<ul class="assenti">${g.assenze.map((a) => rigaAssente(a, giorno)).join("")}</ul>`
         : `<p class="nota">Nessun assente inserito.</p>`}
 
-      <details ${g.classiAssenti.length || g.sostegnoLiberi.length ? "open" : ""}>
-        <summary>Uscite didattiche e alunni assenti</summary>
-        <label class="campo">Classi fuori sede (separate da virgola)
-          <input type="text" data-cambia="classi-assenti" placeholder="es. 3A, 3B"
-                 value="${esc(g.classiAssenti.join(", "))}">
-        </label>
-        <p class="nota">Le loro lezioni non vanno coperte e i loro docenti, se restano a scuola,
-          contano come a disposizione. Chi accompagna la classe va segnato tra gli assenti.</p>
-        ${sostegno.length ? `
-          <fieldset class="campo"><legend>Docenti di sostegno con l'alunno assente</legend>
-            ${sostegno.map((d) => `<label class="spunta"><input type="checkbox" data-cambia="sostegno-libero"
-              value="${esc(d.id)}" ${g.sostegnoLiberi.includes(d.id) ? "checked" : ""}> ${esc(d.nome)}</label>`).join("")}
-          </fieldset>` : ""}
-      </details>
+      ${sostegno.length ? `
+      <details ${g.sostegnoLiberi.length ? "open" : ""}>
+        <summary>Alunni con sostegno assenti</summary>
+        <fieldset class="campo"><legend>Docenti di sostegno con l'alunno assente</legend>
+          ${sostegno.map((d) => `<label class="spunta"><input type="checkbox" data-cambia="sostegno-libero"
+            value="${esc(d.id)}" ${g.sostegnoLiberi.includes(d.id) ? "checked" : ""}> ${esc(d.nome)}</label>`).join("")}
+        </fieldset>
+      </details>` : ""}
+    </div>
+
+    <div class="pannello">
+      <h2>Uscite didattiche</h2>
+      ${g.uscite.length ? `<ul class="uscite">${g.uscite.map((u, i) => rigaUscita(u, i, giorno)).join("")}</ul>`
+        : `<p class="nota">Nessuna uscita oggi. Se una classe esce, le sue lezioni non si coprono, i suoi
+          docenti che restano a scuola sostituiscono per primi e le classi di chi accompagna vengono coperte.</p>`}
+      <div class="azioni"><button type="button" class="secondario" data-azione="aggiungi-uscita">+ Aggiungi un'uscita didattica</button></div>
     </div>
 
     <div class="pannello">
@@ -221,6 +224,57 @@ function rigaAssente(a, giorno) {
   </li>`;
 }
 
+function rigaUscita(u, i, giorno) {
+  const imp = dati.impostazioni;
+  const ore = [];
+  for (let ora = 1; ora <= imp.oreGiorno; ora++) {
+    const attiva = u.ore === null || u.ore.includes(ora);
+    ore.push(`<button type="button" class="ora ${attiva ? "attiva" : ""}" aria-pressed="${attiva}"
+      data-azione="ora-uscita" data-uscita="${i}" data-ora="${ora}">${nomeOra(ora, imp, true)}</button>`);
+  }
+  const accompagnatori = u.accompagnatori.map(docente).filter(Boolean);
+  const altri = ordinati().filter((d) => !u.accompagnatori.includes(d.id));
+  // Chi resta a scuola e in quelle ore avrebbe avuto la classe: si libera.
+  const liberati = [];
+  if (giorno) {
+    for (const d of ordinati()) {
+      if (u.accompagnatori.includes(d.id) || dati.giornata.assenze.some((a) => a.docente === d.id)) continue;
+      const ore = [];
+      for (let ora = 1; ora <= imp.oreGiorno; ora++) {
+        if ((u.ore === null || u.ore.includes(ora)) && u.classi.includes(normalizzaCella(d.orario[giorno]?.[ora - 1]))) {
+          ore.push(nomeOra(ora, imp, true));
+        }
+      }
+      if (ore.length) liberati.push(`${d.nome} (${ore.join(", ")})`);
+    }
+  }
+  return `<li>
+    <div class="riga-uscita">
+      <label class="campo">Classi in uscita <input type="text" data-cambia="uscita-classi" data-uscita="${i}"
+        placeholder="es. 3A, 3B" value="${esc(u.classi.join(", "))}"></label>
+      <button type="button" class="icona" data-azione="togli-uscita" data-uscita="${i}"
+        aria-label="Togli questa uscita">✕</button>
+    </div>
+    <div class="campo">Ore fuori
+      <span class="ore">${ore.join("")}</span>
+      <span class="nota">${u.ore === null ? "tutto il giorno" : `solo le ore evidenziate ·
+        <button type="button" class="link" data-azione="uscita-tutto" data-uscita="${i}">tutto il giorno</button>`}</span>
+    </div>
+    <div class="campo">Accompagnatori
+      <span class="accompagnatori">${accompagnatori.map((d) => `<span class="chip">${esc(d.nome)}
+        <button type="button" class="icona" data-azione="togli-accompagnatore" data-uscita="${i}" data-docente="${esc(d.id)}"
+          aria-label="Togli ${esc(d.nome)} dagli accompagnatori">✕</button></span>`).join("")}
+      <select data-cambia="aggiungi-accompagnatore" data-uscita="${i}" aria-label="Aggiungi un accompagnatore">
+        <option value="">+ Aggiungi…</option>
+        ${altri.map((d) => `<option value="${esc(d.id)}">${esc(d.nome)}</option>`).join("")}
+      </select></span>
+    </div>
+    ${liberati.length ? `<p class="nota">Restano a scuola e si liberano: ${esc(liberati.join("; "))}.</p>` : ""}
+    <p class="nota">Gli accompagnatori non vanno segnati tra gli assenti: le loro altre classi, nelle ore
+      dell'uscita, compaiono da coprire qui sotto.</p>
+  </li>`;
+}
+
 const CANDIDATI_IN_VISTA = 5;
 
 function tabellaProposta(risultato) {
@@ -236,7 +290,8 @@ function tabellaProposta(risultato) {
 
 function oraScoperta(o) {
   const titolo = `<h3>${nomeOra(o.ora, dati.impostazioni)} · ${esc(o.classe)}</h3>
-    <span class="nota">assente: ${esc(o.nomeAssente)}</span>`;
+    <span class="nota">${o.inUscita ? `in uscita con la ${esc(o.inUscita)}: ${esc(o.nomeAssente)}`
+      : `assente: ${esc(o.nomeAssente)}`}</span>`;
   if (o.confermata) {
     return `<div class="ora-scoperta confermata"><div class="intestazione">${titolo}
       <span class="esito">✓ <b>${esc(o.scelto.nome)}</b> ha accettato · ${esc(TIPI[o.scelto.tipo] || "")}
@@ -282,7 +337,7 @@ function stampa() {
   const conAssente = dati.impostazioni.stampaAssente;
   const righe = r.ore.map((o) => `<tr><td>${nomeOra(o.ora, dati.impostazioni, true)}</td><td>${esc(o.classe)}</td>
     <td>${o.scelto ? esc(o.scelto.nome) : "<i>da definire</i>"}</td>
-    ${conAssente ? `<td>${esc(o.nomeAssente)}</td>` : ""}</tr>`).join("");
+    ${conAssente ? `<td>${esc(o.nomeAssente)}${o.inUscita ? ` (uscita con la ${esc(o.inUscita)})` : ""}</td>` : ""}</tr>`).join("");
   stampaPagina(`
     <h1>Sostituzioni di ${esc(dataEstesa(g.data))}</h1>
     <table><thead><tr><th>Ora</th><th>Classe</th><th>Docente in classe</th>
@@ -338,8 +393,8 @@ function disegnaDettaglioRegistro() {
         <div><span>${formattaMinuti(t.recuperati)}</span>recuperate in ${t.recupero} ${t.recupero === 1 ? "sostituzione" : "sostituzioni"}</div>
         <div><span>${t.sostituzioni}</span>sostituzioni in tutto</div>
       </div>
-      ${t.disposizione || t.eccedente ? `<p class="nota">Di cui ${t.disposizione} a disposizione e
-        ${t.eccedente} come ore eccedenti.</p>` : ""}
+      ${t.uscita || t.disposizione || t.eccedente ? `<p class="nota">Di cui ${t.uscita} con la propria classe
+        in uscita, ${t.disposizione} a disposizione e ${t.eccedente} come ore eccedenti.</p>` : ""}
 
       <form class="movimento" data-azione-form="movimento">
         <h3>Registra ore da recuperare</h3>
@@ -606,9 +661,9 @@ function disegnaStorico() {
       </div>
       ${voci.length ? `
         <h2>Riepilogo per docente</h2>
-        <table class="elenco"><thead><tr><th>Docente</th><th>A disposizione</th><th>Recupero ore</th>
+        <table class="elenco"><thead><tr><th>Docente</th><th>Classe in uscita</th><th>A disposizione</th><th>Recupero ore</th>
           <th>Ore eccedenti</th><th>Totale</th></tr></thead><tbody>
-          ${riepilogo.map((r) => `<tr><td>${esc(r.nome)}</td><td>${r.disposizione}</td>
+          ${riepilogo.map((r) => `<tr><td>${esc(r.nome)}</td><td>${r.uscita}</td><td>${r.disposizione}</td>
             <td>${r.recupero}${r.recupero ? ` <span class="nota">(${formattaMinuti(r.minuti)})</span>` : ""}</td>
             <td>${r.eccedente}</td><td><b>${r.totale}</b></td></tr>`).join("")}
         </tbody></table>
@@ -688,6 +743,7 @@ function disegnaImpostazioni() {
       <h2>Chi può essere proposto</h2>
       <p class="nota">Si propone chi in quell'ora non è in classe e ha almeno uno dei titoli spuntati.</p>
       <fieldset class="campo"><legend>Titoli</legend>
+        ${spunta("ammessi", "uscita", "In quell'ora avrebbe avuto una classe in uscita didattica (passa per primo, non scala ore)")}
         ${spunta("ammessi", "residui", "Ha ore da recuperare (permessi brevi)")}
         ${spunta("ammessi", "disposizione", "È a disposizione in quell'ora, anche senza ore da recuperare")}
         ${spunta("ammessi", "eccedenti", "Ha dato la disponibilità a ore eccedenti (a pagamento)")}
@@ -807,6 +863,35 @@ const azioni = {
     if (!a.ore.length) dati.giornata.assenze = dati.giornata.assenze.filter((x) => x !== a);
     salva(); disegna();
   },
+  "aggiungi-uscita"() {
+    dati.giornata.uscite.push({ classi: [], ore: null, accompagnatori: [] });
+    salva(); disegna();
+    const campi = document.querySelectorAll('[data-cambia="uscita-classi"]');
+    campi[campi.length - 1]?.focus();
+  },
+  "togli-uscita"(b) {
+    const u = dati.giornata.uscite[Number(b.dataset.uscita)];
+    if ((u.classi.length || u.accompagnatori.length) && !confirm("Tolgo questa uscita?")) return;
+    dati.giornata.uscite.splice(Number(b.dataset.uscita), 1);
+    salva(); disegna();
+  },
+  "ora-uscita"(b) {
+    const u = dati.giornata.uscite[Number(b.dataset.uscita)];
+    const ora = Number(b.dataset.ora);
+    if (u.ore === null) u.ore = Array.from({ length: dati.impostazioni.oreGiorno }, (_, k) => k + 1);
+    u.ore = u.ore.includes(ora) ? u.ore.filter((k) => k !== ora) : [...u.ore, ora].sort((x, y) => x - y);
+    if (u.ore.length === dati.impostazioni.oreGiorno) u.ore = null;
+    salva(); disegna();
+  },
+  "uscita-tutto"(b) {
+    dati.giornata.uscite[Number(b.dataset.uscita)].ore = null;
+    salva(); disegna();
+  },
+  "togli-accompagnatore"(b) {
+    const u = dati.giornata.uscite[Number(b.dataset.uscita)];
+    u.accompagnatori = u.accompagnatori.filter((id) => id !== b.dataset.docente);
+    salva(); disegna();
+  },
   accetta(b) {
     const chiave = b.dataset.chiave;
     const { dati: nuovi } = conferma(dati, dati.giornata, proponi(dati, dati.giornata), [chiave]);
@@ -878,6 +963,7 @@ const azioni = {
     const g = dati.giornata;
     g.assenze = g.assenze.filter((a) => a.docente !== d.id);
     g.sostegnoLiberi = g.sostegnoLiberi.filter((id) => id !== d.id);
+    for (const u of g.uscite) u.accompagnatori = u.accompagnatori.filter((id) => id !== d.id);
     if (docenteAperto === d.id) docenteAperto = null;
     if (docenteRegistro === d.id) docenteRegistro = null;
     salva(); disegna();
@@ -914,8 +1000,17 @@ const modifiche = {
     dati.giornata.assenze.push({ docente: el.value, ore: null });
     salva(); disegna();
   },
-  "classi-assenti"(el) {
-    dati.giornata.classiAssenti = el.value.split(/[,;\s]+/).map(normalizzaClasse).filter(Boolean);
+  "uscita-classi"(el) {
+    const u = dati.giornata.uscite[Number(el.dataset.uscita)];
+    u.classi = [...new Set(el.value.split(/[,;\s]+/).map(normalizzaClasse).filter(Boolean))];
+    salva(); disegna();
+  },
+  "aggiungi-accompagnatore"(el) {
+    if (!el.value) return;
+    const g = dati.giornata;
+    g.uscite[Number(el.dataset.uscita)].accompagnatori.push(el.value);
+    // Chi accompagna non è anche un assente "normale": lo tolgo, se c'era.
+    g.assenze = g.assenze.filter((a) => a.docente !== el.value);
     salva(); disegna();
   },
   "sostegno-libero"(el) {

@@ -111,11 +111,11 @@ test("le ore di sostegno di un docente assente non si coprono", () => {
 test("classe fuori sede: niente da coprire e i suoi docenti si liberano", () => {
   const r = proponi(datiEsempio(), giornata(["d1"], { classiAssenti: ["3a"] }));
   assert.deepEqual(r.ore.map((o) => o.ora), [1, 2, 3]);
-  // L. B. alla 2ª avrebbe la 3A: ora è libero e conta come a disposizione.
+  // L. B. alla 2ª avrebbe la 3A: ora è libero, in servizio, e passa per primo.
   const seconda = r.ore.find((o) => o.ora === 2);
-  const lb = seconda.candidati.find((c) => c.nome === "L. B.");
-  assert.equal(lb.tipo, "disposizione");
-  assert.match(lb.motivo, /fuori sede/);
+  assert.equal(seconda.scelto.nome, "L. B.");
+  assert.equal(seconda.scelto.tipo, "uscita");
+  assert.match(seconda.scelto.motivo, /la sua 3A è in uscita/);
 });
 
 test("una scelta fatta a mano viene rispettata e il resto si adegua", () => {
@@ -209,7 +209,7 @@ test("riepilogo del mese per docente", () => {
   const { dati: nuovi } = conferma(dati, g, proponi(dati, g));
   const righe = riepilogoMese(nuovi, "2026-12");
   assert.deepEqual(righe[0], {
-    id: "d6", nome: "S. T.", disposizione: 2, recupero: 0, eccedente: 0, totale: 2, minuti: 0,
+    id: "d6", nome: "S. T.", uscita: 0, disposizione: 2, recupero: 0, eccedente: 0, totale: 2, minuti: 0,
   });
   assert.deepEqual(riepilogoMese(nuovi, "2026-11"), []);
 });
@@ -364,7 +364,7 @@ test("i dati della prima versione mantengono il comportamento di allora", () => 
     impostazioni: { oraDopo: false, criteri: ["disposizione", "residui"] },
     docenti: [],
   });
-  assert.deepEqual(dati.impostazioni.ammessi, { residui: true, disposizione: true, eccedenti: true });
+  assert.deepEqual(dati.impostazioni.ammessi, { uscita: true, residui: true, disposizione: true, eccedenti: true });
   assert.equal(dati.impostazioni.presenza.dopo, false);
   assert.equal("oraDopo" in dati.impostazioni, false);
   assert.deepEqual(dati.impostazioni.criteri, ["presenza", "disposizione", "residui"]);
@@ -711,4 +711,53 @@ test("backup della versione 2: ore intere diventano minuti", () => {
   assert.deepEqual([dati.movimenti[0].minuti, "ore" in dati.movimenti[0]], [180, false]);
   // Rinormalizzare dati già in minuti non cambia nulla.
   assert.equal(normalizzaDati(dati).docenti[0].residui, 120);
+});
+
+// ---------------------------------------------------------------------------
+// Uscite didattiche
+
+test("uscita di alcune ore: accompagnatore coperto, chi ha la classe fuori passa per primo", () => {
+  const dati = datiEsempio();
+  // La 2A esce dalla 3ª alla 5ª con L. B., che alla 4ª e alla 5ª aveva 1A e 1B.
+  const g = giornata([], { uscite: [{ classi: ["2a"], ore: [3, 4, 5], accompagnatori: ["d2"] }] });
+  const r = proponi(dati, g);
+  assert.deepEqual(r.ore.map((o) => [o.ora, o.classe, o.inUscita]), [[4, "1A", "2A"], [5, "1B", "2A"]]);
+  // G. V. alla 4ª avrebbe la 2A: è libero e passa per primo, anche senza ore da recuperare.
+  const quarta = r.ore[0];
+  assert.deepEqual([quarta.scelto.nome, quarta.scelto.tipo], ["G. V.", "uscita"]);
+  assert.match(quarta.scelto.motivo, /la sua 2A è in uscita/);
+  // F. P. alla 5ª avrebbe la 2A: passa davanti a chi ha più ore da recuperare.
+  const quinta = r.ore[1];
+  assert.deepEqual([quinta.scelto.nome, quinta.scelto.tipo], ["F. P.", "uscita"]);
+
+  // Confermando, a F. P. non si scala niente: era comunque in servizio.
+  const { dati: nuovi } = conferma(dati, g, r);
+  assert.equal(nuovi.docenti.find((d) => d.id === "d5").residui, 60);
+  assert.ok(nuovi.storico.every((s) => s.tipo === "uscita" && s.minuti === 0));
+  assert.equal(riepilogoMese(nuovi, "2026-12").find((x) => x.nome === "G. V.").uscita, 1);
+});
+
+test("uscita: il titolo si può spegnere nelle impostazioni", () => {
+  const dati = datiEsempio();
+  dati.impostazioni.ammessi.uscita = false;
+  const g = giornata([], { uscite: [{ classi: ["2A"], ore: [3, 4, 5], accompagnatori: ["d2"] }] });
+  const quarta = proponi(dati, g).ore[0];
+  assert.ok(!quarta.candidati.some((c) => c.nome === "G. V."), "senza ore da recuperare né altri titoli");
+});
+
+test("uscita: chi ha la classe fuori non ha il tetto giornaliero", () => {
+  const dati = datiEsempio();
+  dati.impostazioni.tettoGiornaliero = 1;
+  // Mancano G. V. e A. C.; la 1A è fuori tutto il giorno. M. R. alla 1ª e alla 2ª
+  // avrebbe la 1A: copre in entrambe le ore, anche se il tetto è di una al giorno.
+  const g = giornata(["d3", "d4"], { uscite: [{ classi: ["1A"], ore: null, accompagnatori: [] }] });
+  const r = proponi(dati, g);
+  const mr = r.ore.filter((o) => o.scelto?.nome === "M. R.");
+  assert.deepEqual(mr.map((o) => [o.ora, o.scelto.tipo]), [[1, "uscita"], [2, "uscita"]]);
+});
+
+test("le classi fuori sede delle versioni precedenti diventano un'uscita", () => {
+  const dati = normalizzaDati({ versione: 3, docenti: [], giornata: { data: VENERDI, classiAssenti: ["3a", "3B"] } });
+  assert.deepEqual(dati.giornata.uscite, [{ classi: ["3A", "3B"], ore: null, accompagnatori: [] }]);
+  assert.ok(!("classiAssenti" in dati.giornata));
 });

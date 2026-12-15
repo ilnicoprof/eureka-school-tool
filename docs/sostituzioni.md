@@ -90,9 +90,21 @@ Per vedere come funziona prima di inserire i dati veri: *Carica dati di esempio*
 
 1. Scheda **Giornata**: si controlla la data e si aggiungono i docenti assenti. Per
    un'assenza di poche ore si tolgono dall'evidenza le ore in cui il docente c'è.
-2. Se una classe è fuori sede, la si scrive in *Uscite didattiche e alunni assenti*.
-   Chi accompagna va segnato tra gli assenti. Lì si segnano anche i docenti di
-   sostegno che oggi hanno l'alunno assente.
+2. Se una o più classi escono, nel riquadro **Uscite didattiche** si preme
+   "+ Aggiungi un'uscita didattica" e si indicano:
+   - le classi (es. "3A, 3B");
+   - le ore in cui sono fuori: di base tutto il giorno, oppure si tolgono
+     dall'evidenza le ore in cui sono a scuola;
+   - gli accompagnatori. Non vanno segnati anche tra gli assenti: lo strumento sa
+     già che nelle ore dell'uscita le loro altre classi restano scoperte.
+
+   Le lezioni delle classi in uscita non si coprono. I docenti che in quelle ore
+   le avrebbero avute restano a scuola liberi e il riquadro li elenca: sono i
+   **primi candidati** a sostituire, anche senza ore da recuperare. Ogni ora da
+   coprire per un accompagnatore riporta "in uscita con la 3A".
+
+   In *Alunni con sostegno assenti* si segnano i docenti di sostegno che oggi
+   hanno l'alunno assente.
 3. Per ogni ora scoperta compare la **classifica dei candidati**: il primo è la
    proposta, gli altri seguono in ordine. Accanto a ciascuno ci sono le
    motivazioni in etichette colorate:
@@ -127,6 +139,9 @@ proposta riporta il motivo in una frase, così si vede quale regola l'ha decisa.
 **Chi può essere proposto.** Mai chi è assente o in quell'ora è in un'altra classe.
 Tra gli altri, chi ha almeno uno dei *titoli* spuntati:
 
+- in quell'ora avrebbe avuto una classe che è in uscita didattica: **attivo di base**.
+  Passa davanti a tutti, non scala ore da recuperare (è comunque in servizio) e
+  non conta per il massimo giornaliero;
 - ha ore da recuperare (permessi brevi): **attivo di base**;
 - è a disposizione in quell'ora, anche senza ore da recuperare;
 - ha dato la disponibilità a ore eccedenti (a pagamento).
@@ -148,11 +163,10 @@ come libero nella scheda Giornata.
 
 **Massimo di sostituzioni** per docente nello stesso giorno: 2 di base, 0 = nessun limite.
 
-Il docente di una classe fuori sede che resta a scuola conta come a disposizione.
 Le ore di sostegno di un docente assente non si coprono: in classe c'è il docente
 curricolare.
 
-**In che ordine.** Tra chi può essere proposto, di base:
+**In che ordine.** Prima chi ha la classe in uscita; poi, tra gli altri, di base:
 
 1. con ore da recuperare, prima chi ne ha di più;
 2. già a scuola (ora buca), prima di chi si ferma o deve entrare apposta;
