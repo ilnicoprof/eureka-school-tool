@@ -8,12 +8,21 @@ on:
     # e lo script, che guarda l'ora italiana, salta quelli di troppo (vedi CIRCOLARI_ORARI).
     # Il minuto 7 evita l'ora esatta, quando GitHub è più congestionato.
     # GitHub non è puntuale: un'esecuzione può partire in ritardo, anche di ore, o saltare.
+    # In pratica, su questo repository ne parte solo qualcuna al giorno a orari casuali:
+    # per la puntualità c'è l'orologio esterno (vedi workflow_dispatch e
+    # docs/configurazione.md, "Orologio esterno"). Queste righe restano come riserva.
     - cron: "7 5-20 * * 1-5"         # feriali: 5-20 UTC copre le 7-21 italiane tutto l'anno
     - cron: "7 10,11,18,19 * * 0,6"  # weekend: le 12 e le 20 italiane, d'inverno o d'estate
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Prova a secco (non invia e non salva)"
+        type: boolean
+        default: false
+      rispetta_orari:
+        # Lanciato a mano controlla a qualunque ora. L'orologio esterno (es. cron-job.org)
+        # lo lancia con rispetta_orari=true, così valgono gli orari di CIRCOLARI_ORARI.
+        description: "Rispetta gli orari dei controlli (per l'orologio esterno)"
         type: boolean
         default: false
 
@@ -47,11 +56,12 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           WHATSAPP_PHONE: ${{ secrets.WHATSAPP_PHONE }}
           WHATSAPP_APIKEY: ${{ secrets.WHATSAPP_APIKEY }}
-        # Lanciato a mano controlla a qualunque ora; da programmazione solo negli orari.
+        # Lanciato a mano controlla a qualunque ora; da programmazione o dall'orologio
+        # esterno (rispetta_orari) solo negli orari di CIRCOLARI_ORARI.
         run: >-
           python -m eureka.circolari
           ${{ inputs.dry_run && '--dry-run' || '' }}
-          ${{ github.event_name == 'workflow_dispatch' && '--ignora-orario' || '' }}
+          ${{ github.event_name == 'workflow_dispatch' && !inputs.rispetta_orari && '--ignora-orario' || '' }}
 
       # Gira anche se il passo precedente è fallito a metà: le circolari già
       # inviate vanno salvate comunque, altrimenti verrebbero rinotificate.

@@ -19,6 +19,13 @@ basta. Nel fine settimana si pubblica poco: due controlli bastano.
 Gli orari si scrivono nella variabile `CIRCOLARI_ORARI`, in italiano:
 `lun-ven 7-21; sab-dom 12,20`. Le ore sono comprese: `7-21` vuol dire dalle 7 alle 21.
 
+**GitHub da solo non basta.** Nelle prime due settimane GitHub ha fatto partire solo
+due o tre esecuzioni programmate al giorno, a orari casuali (anche di notte), invece di
+quindici: una circolare delle 16:50 è arrivata alle 20:32. Per questo si consiglia un
+**orologio esterno** (es. cron-job.org) che lancia il workflow ogni ora con
+`rispetta_orari`; le righe `cron` restano come riserva. Istruzioni in
+[configurazione.md](configurazione.md#orologio-esterno-consigliato).
+
 **Perché il controllo lo fa lo script e non solo GitHub.** GitHub programma in orario
 UTC, senza ora legale, e non garantisce gli orari: nel primo giorno reale ha saltato
 tutti i controlli diurni e ne ha fatto partire uno alle 3:22 di notte, che ha recapitato
