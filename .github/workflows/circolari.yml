@@ -11,10 +11,8 @@ on:
     # In pratica, su questo repository ne parte solo qualcuna al giorno a orari casuali:
     # per la puntualità c'è l'orologio esterno (vedi workflow_dispatch e
     # docs/configurazione.md, "Orologio esterno"). Queste righe restano come riserva.
-    # Ogni 15 minuti (ai minuti 7, 22, 37, 52) invece che ogni ora: GitHub ne fa partire
-    # solo una parte, e chiedendone di più i buchi si accorciano. Prova avviata il 23/12/2026.
-    - cron: "7,22,37,52 5-20 * * 1-5"         # feriali: 5-20 UTC copre le 7-21 italiane tutto l'anno
-    - cron: "7,22,37,52 10,11,18,19 * * 0,6"  # weekend: le 12 e le 20 italiane, d'inverno o d'estate
+    - cron: "7 5-20 * * 1-5"         # feriali: 5-20 UTC copre le 7-21 italiane tutto l'anno
+    - cron: "7 10,11,18,19 * * 0,6"  # weekend: le 12 e le 20 italiane, d'inverno o d'estate
   workflow_dispatch:
     inputs:
       dry_run:
